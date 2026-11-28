@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Schedule**: a notification snoozed until after today (for example *Tomorrow* or another day) is listed in the Schedule under its day, with *Snoozed until …*, instead of in Upcoming. Upcoming (on the Overview and the Notification Center card) keeps the notifications snoozed until a time today. The Schedule button shows whenever either has something after today.
+
 ## 0.8.3
 
 ### Changed

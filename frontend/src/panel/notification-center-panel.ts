@@ -27,12 +27,11 @@ import "../shared/notification-view";
 import { subscribeStore, type StoreData } from "../shared/store";
 import {
   closeEarlyOf,
-  endOfToday,
-  renderScheduled,
   renderUpcoming,
-  scheduledSteps,
+  scheduleLater,
   upcomingToday,
   type Upcoming,
+  type UpcomingEntry,
 } from "../shared/upcoming";
 import type { HomeAssistant, PanelInfo } from "../shared/types";
 import "./category-editor";
@@ -225,10 +224,6 @@ export class NotificationCenterPanel extends LitElement {
     return liveCards(config, state, { statuses, person: personOf(this.hass) });
   }
 
-  private _upcoming(): Upcoming[] {
-    return this.hass ? scheduledSteps(this.hass, this._store, this._now) : [];
-  }
-
   private _closeEarly = (item: Upcoming, key: EarlyButton): void => {
     void this._run(() => closeEarlyOf(this.hass!, item, key));
   };
@@ -307,18 +302,13 @@ export class NotificationCenterPanel extends LitElement {
     );
   }
 
-  private _renderUpcoming(items: Upcoming[]) {
-    return renderScheduled(this.hass!, items, this._closeEarly);
-  }
-
-  // The active cards, then Upcoming: what is due today and the snoozed
-  // cards, by their time.
+  // The active cards, then Upcoming: what is due today and the cards
+  // snoozed until a time today, by their time.
   private _renderOverview() {
     const active = this._cards(["active"]);
-    const end = endOfToday(this._now);
     const timed = this.hass ? upcomingToday(this.hass, this._store, this._now) : [];
     const done = this._cards(["done"]).length;
-    const later = this._upcoming().some((item) => item.due.getTime() >= end);
+    const later = this.hass ? scheduleLater(this.hass, this._store, this._now).length > 0 : false;
     if (!this._store.config?.notifications.length) {
       return html`<nc-empty-state
         text="No notifications yet"
@@ -379,15 +369,15 @@ export class NotificationCenterPanel extends LitElement {
     ></notification-center-view>`;
   }
 
-  // The scheduled steps due after today, by their next day, under this week,
-  // next week, this month, next month, this year, next year (and later years
-  // by number); an empty section does not show. Tomorrow reads "Tomorrow" with
-  // its time, the other days of the two weeks their weekday.
+  // The cards snoozed until after today and the scheduled steps due after
+  // today, by their next day, under this week, next week, this month, next
+  // month, this year, next year (and later years by number); an empty section
+  // does not show. Tomorrow reads "Tomorrow" with its time, the other days of
+  // the two weeks their weekday.
   private _renderSchedule() {
     const hass = this.hass!;
-    const end = endOfToday(this._now);
-    const items = this._upcoming().filter((item) => item.due.getTime() >= end);
-    if (!items.length) return this._renderEmpty("Nothing scheduled");
+    const entries = scheduleLater(hass, this._store, this._now);
+    if (!entries.length) return this._renderEmpty("Nothing scheduled");
     const today = new Date(this._now);
     today.setHours(0, 0, 0, 0);
     const tomorrowEnd = new Date(today);
@@ -414,21 +404,18 @@ export class NotificationCenterPanel extends LitElement {
       if (section === WEEK || section === NEXT_WEEK) return weekday(hass, due);
       return formatDay(hass, due, this._now);
     };
-    const sections: { title: string; items: Upcoming[] }[] = [];
-    for (const item of items) {
-      const name = title(item.due);
+    const sections: { title: string; entries: UpcomingEntry[] }[] = [];
+    for (const entry of entries) {
+      const name = title(new Date(entry.at));
       const last = sections[sections.length - 1];
-      if (last?.title === name) last.items.push(item);
-      else sections.push({ title: name, items: [item] });
+      if (last?.title === name) last.entries.push(entry);
+      else sections.push({ title: name, entries: [entry] });
     }
     return sections.map(
       (section) => html`
         <h2 class="section">${section.title}</h2>
-        ${this._renderUpcoming(
-          section.items.map((item) => ({
-            ...item,
-            view: { ...item.view, when: when(section.title, item.due) },
-          })),
+        ${renderUpcoming(hass, this._store, section.entries, this._now, this._closeEarly, (at) =>
+          when(section.title, at),
         )}
       `,
     );
