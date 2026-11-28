@@ -1,9 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.8.4
 
 ### Changed
 
+- **Step editor**: *If the conditions are not met* (Conditions) and *Expiration* (Done when, Dismiss when) are built-in rows like the others: the icon, the title and a line about it at the start, the dropdown at the end (on a phone under the title). Expiration's fields show under the row once it is in use, instead of in a collapsible row. *On day*'s Day and time (no label) share the width, one under the other on a phone.
 - **Schedule**: a notification snoozed until after today (for example *Tomorrow* or another day) is listed in the Schedule under its day, with *Snoozed until …*, instead of in Upcoming. Upcoming (on the Overview and the Notification Center card) keeps the notifications snoozed until a time today. The Schedule button shows whenever either has something after today.
 
 ## 0.8.3

@@ -2,7 +2,8 @@
 //
 // - Expiration, at the top of Done when and Dismiss when: the notification
 //   closes by itself after a duration from when it became active, or on that
-//   day (or N days later) at a time.
+//   day (or N days later) at a time. The row's dropdown is in the step
+//   editor; this form holds the fields under it.
 // - Notification state, at the top of Activation and Conditions on steps 2
 //   and later: a state of a step of this notification (the previous one at
 //   first), for a while. The same form edits Notification state triggers
@@ -23,7 +24,19 @@ function inHours(expires: Duration): Duration {
   return { ...rest, hours: (rest.hours ?? 0) + days * 24 };
 }
 
-type ExpiresKind = "never" | "after" | "on";
+export type ExpiresKind = "never" | "after" | "on";
+
+/** The Expiration dropdown of the row. */
+export const EXPIRES_KINDS: { value: ExpiresKind; label: string }[] = [
+  { value: "never", label: "Not in use" },
+  { value: "after", label: "After" },
+  { value: "on", label: "On day" },
+];
+
+/** What a new choice of the dropdown starts with. */
+export function expiresOf(kind: ExpiresKind): Expires | null {
+  return kind === "after" ? { hours: 6 } : kind === "on" ? { day: 0, at: "23:59" } : null;
+}
 
 export function expiresKind(expires: Expires | null | undefined): ExpiresKind {
   return !expires ? "never" : "day" in expires ? "on" : "after";
@@ -50,28 +63,6 @@ export class NcExpiresForm extends LitElement {
     const days = [0, 1, 2, 3, 4, 5, 6, 7];
     if (onDay && !days.includes(onDay.day)) days.push(onDay.day);
     return html`<div class="row">
-      ${field(
-        this.hass,
-        {
-          select: {
-            mode: "dropdown",
-            options: [
-              { value: "never", label: "Not in use" },
-              { value: "after", label: "After" },
-              { value: "on", label: "On day" },
-            ],
-          },
-        },
-        kind,
-        "Expiration",
-        (value) => {
-          if (value === kind) return;
-          this._emit(
-            value === "after" ? { hours: 6 } : value === "on" ? { day: 0, at: "23:59" } : null,
-          );
-        },
-        { className: "mode" },
-      )}
       ${kind === "after"
         ? field(
             this.hass,
@@ -100,7 +91,7 @@ export class NcExpiresForm extends LitElement {
             this.hass,
             { time: { no_second: true } },
             onDay.at,
-            "At",
+            "",
             (value) => this._emit({ ...onDay, at: (value as string) || "23:59" }),
             { className: "grow" },
           )}`
@@ -122,16 +113,15 @@ export class NcExpiresForm extends LitElement {
     .row > * {
       min-width: 0;
     }
-    .mode {
-      flex: 0 1 200px;
-    }
+    /* Day and At share the width; on a phone one under the other. */
     .grow {
-      flex: 1 1 150px;
+      flex: 1 1 0;
+      /* Home Assistant's time field fills its half (as its duration does). */
+      --time-input-flex: 1;
     }
-    /* On a phone the Expiration dropdown takes the whole width. */
     @container (max-width: 450px) {
-      .mode {
-        flex: 1 1 100%;
+      .grow {
+        flex-basis: 100%;
       }
     }
   `;
