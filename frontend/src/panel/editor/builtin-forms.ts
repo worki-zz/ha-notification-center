@@ -113,8 +113,16 @@ export class NcExpiresForm extends LitElement {
     .row > * {
       min-width: 0;
     }
+    /* Day and At share the width; on a phone one under the other. */
     .grow {
-      flex: 1 1 120px;
+      flex: 1 1 0;
+      /* Home Assistant's time field fills its half (as its duration does). */
+      --time-input-flex: 1;
+    }
+    @container (max-width: 450px) {
+      .grow {
+        flex-basis: 100%;
+      }
     }
   `;
 }

@@ -180,10 +180,13 @@ export const STEP_EDITOR_STYLES = css`
       flex: 0 1 220px;
       min-width: 0;
     }
-    /* On a phone the text keeps room next to the dropdown. */
+    /* On a phone the dropdown goes under the title. */
     @container (max-width: 450px) {
+      .choice-card .own-row {
+        flex-wrap: wrap;
+      }
       .choice {
-        flex-basis: 150px;
+        flex: 1 1 100%;
       }
     }
     .choice > * {

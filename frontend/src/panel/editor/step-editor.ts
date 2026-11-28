@@ -1079,17 +1079,12 @@ export class NcStepEditor extends LitElement {
     // Stored as two flags: Wait until they are met hides the card while they
     // are not met; Don't activate checks them at the activation only.
     const choice: ConditionsChoice = show.activate_only_while_met ? "skip" : "wait";
-    const scheduled = step.activation.type === "schedule";
     return html`<div class="block">
       ${this._choiceRow(
         choice === "skip" ? "mdi:cancel" : "mdi:eye-off-outline",
         true,
         "If the conditions are not met",
-        choice === "skip"
-          ? scheduled
-            ? "Skips this time"
-            : "Not activated; once active, it stays"
-          : "Activated hidden, shown once met",
+        "At the activation and while it is active",
         this._selector(
           { select: { mode: "dropdown", options: CONDITIONS_CHOICES } },
           choice,
