@@ -120,9 +120,33 @@ export function scheduledSteps(
   return result.sort((a, b) => a.due.getTime() - b.due.getTime());
 }
 
+/** When a snoozed card comes back, in ms (0: no time, it waits for something else). */
+function snoozedAt(live: LiveCard): number {
+  return live.card.snoozed_until ? new Date(live.card.snoozed_until).getTime() : 0;
+}
+
+/** The snoozed cards the Dashboard shows, as lines of Upcoming or Schedule. */
+function snoozedEntries(
+  hass: HomeAssistant,
+  store: StoreData,
+  filter: UpcomingFilter,
+): UpcomingEntry[] {
+  const { config, state } = store;
+  if (!config || !state) return [];
+  return liveCards(config, state, {
+    person: personOf(hass),
+    categories: filter.categories,
+    ignoreAudience: filter.ignoreAudience,
+    statuses: ["snoozed"],
+  })
+    .filter((live) => onDashboard(live.category, live.step))
+    .map((live) => ({ at: snoozedAt(live), key: cardKey(live.card), live }));
+}
+
 /**
  * Upcoming today: the active cards the Dashboard holds back for the viewer,
- * the snoozed cards and the scheduled steps due today, by their time.
+ * the cards snoozed until a time today (or with no time) and the scheduled
+ * steps due today, by their time.
  */
 export function upcomingToday(
   hass: HomeAssistant,
@@ -140,9 +164,6 @@ export function upcomingToday(
   const held = liveCards(config, state, { ...common, statuses: ["active"], withHeld: true }).filter(
     (live) => live.held,
   );
-  const snoozed = liveCards(config, state, { ...common, statuses: ["snoozed"] }).filter((live) =>
-    onDashboard(live.category, live.step),
-  );
   const end = endOfToday(now);
   return [
     ...held.map((live) => ({
@@ -150,13 +171,28 @@ export function upcomingToday(
       key: cardKey(live.card),
       live,
     })),
-    ...snoozed.map((live) => ({
-      at: live.card.snoozed_until ? new Date(live.card.snoozed_until).getTime() : 0,
-      key: cardKey(live.card),
-      live,
-    })),
+    ...snoozedEntries(hass, store, filter).filter((entry) => entry.at < end),
     ...scheduledSteps(hass, store, now, filter)
       .filter((item) => item.due.getTime() < end)
+      .map((item) => ({ at: item.due.getTime(), key: item.key, item })),
+  ].sort((a, b) => a.at - b.at);
+}
+
+/**
+ * The Schedule: the cards snoozed until after today and the scheduled steps
+ * due after today, by their time.
+ */
+export function scheduleLater(
+  hass: HomeAssistant,
+  store: StoreData,
+  now: number,
+  filter: UpcomingFilter = {},
+): UpcomingEntry[] {
+  const end = endOfToday(now);
+  return [
+    ...snoozedEntries(hass, store, filter).filter((entry) => entry.at >= end),
+    ...scheduledSteps(hass, store, now, filter)
+      .filter((item) => item.due.getTime() >= end)
       .map((item) => ({ at: item.due.getTime(), key: item.key, item })),
   ].sort((a, b) => a.at - b.at);
 }
@@ -188,25 +224,32 @@ export function renderScheduled(
   );
 }
 
-/** Render the lines of Upcoming today. */
+/**
+ * Render the lines of Upcoming today (or of the Schedule, whose ``whenOf``
+ * says each time its own way).
+ */
 export function renderUpcoming(
   hass: HomeAssistant,
   store: StoreData,
   entries: UpcomingEntry[],
   now: number,
   onButton: (item: Upcoming, key: EarlyButton) => void,
+  whenOf: (at: Date) => string = (at) => formatWhen(hass, at, now),
 ) {
   return repeat(
     entries,
     (entry) => entry.key,
     (entry) => {
-      if (!entry.live) return renderScheduled(hass, [entry.item!], onButton);
+      if (!entry.live) {
+        const item = entry.item!;
+        return renderScheduled(hass, [{ ...item, view: { ...item.view, when: whenOf(item.due) } }], onButton);
+      }
       const live = entry.live;
       const until = live.card.snoozed_until;
       const when = live.held
         ? heldText(hass, store, live, now)
         : until
-          ? `Snoozed until ${formatWhen(hass, new Date(until), now)}`
+          ? `Snoozed until ${whenOf(new Date(until)).replace(/^Tomorrow\b/, "tomorrow")}`
           : "Snoozed";
       return html`
         <notification-center-live-card
