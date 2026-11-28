@@ -28,7 +28,7 @@ import {
   pinnedState,
   withOwnSensor,
 } from "./model";
-import { stateFilled } from "./builtin-forms";
+import { EXPIRES_KINDS, expiresKind, expiresOf, stateFilled, type ExpiresKind } from "./builtin-forms";
 import "./builtin-forms";
 import { type EntitiesKind, entitiesFilled } from "./entities-form";
 import "./entities-form";
@@ -920,21 +920,57 @@ export class NcStepEditor extends LitElement {
     );
   }
 
+  // A built-in row with a choice: icon and text at the start, the dropdown
+  // at the end, and the fields of the choice under them.
+  private _choiceRow(
+    icon: string,
+    on: boolean,
+    title: string,
+    secondary: string,
+    control: unknown,
+    below?: unknown,
+  ) {
+    return html`<ha-card outlined class="choice-card">
+      <div class="own-row">
+        <ha-icon class="builtin ${on ? "" : "off"}" .icon=${icon}></ha-icon>
+        <div class="own-text">
+          <div>${title}</div>
+          <div class="secondary">${secondary}</div>
+        </div>
+        <div class="choice">${control}</div>
+      </div>
+      ${below ? html`<div class="choice-below">${below}</div>` : nothing}
+    </ha-card>`;
+  }
+
   // Expiration at the top of Done when and Dismiss when.
   private _expiresRow(key: "done" | "dismiss", value: Expires | null | undefined, changed: (value: Expires | null) => void) {
-    return this._builtinRow(
-      `expires-${key}`,
+    const kind = expiresKind(value);
+    return this._choiceRow(
       "mdi:timer-sand",
+      kind !== "never",
       "Expiration",
-      !!value,
-      html`<nc-expires-form
-        .hass=${this.hass}
-        .value=${value ?? null}
-        @value-changed=${(ev: CustomEvent<{ value: Expires | null }>) => {
-          ev.stopPropagation();
-          changed(ev.detail.value);
-        }}
-      ></nc-expires-form>`,
+      key === "done" ? "Closes as done by itself" : "Closes as dismissed by itself",
+      this._selector(
+        { select: { mode: "dropdown", options: EXPIRES_KINDS } },
+        kind,
+        "",
+        (next) => {
+          if (!next || next === kind) return;
+          changed(expiresOf(next as ExpiresKind));
+        },
+        `expires-${key}`,
+      ),
+      kind === "never"
+        ? undefined
+        : html`<nc-expires-form
+            .hass=${this.hass}
+            .value=${value ?? null}
+            @value-changed=${(ev: CustomEvent<{ value: Expires | null }>) => {
+              ev.stopPropagation();
+              changed(ev.detail.value);
+            }}
+          ></nc-expires-form>`,
     );
   }
 
@@ -1043,23 +1079,35 @@ export class NcStepEditor extends LitElement {
     // Stored as two flags: Wait until they are met hides the card while they
     // are not met; Don't activate checks them at the activation only.
     const choice: ConditionsChoice = show.activate_only_while_met ? "skip" : "wait";
+    const scheduled = step.activation.type === "schedule";
     return html`<div class="block">
-      ${this._selector(
-        { select: { mode: "list", options: CONDITIONS_CHOICES } },
-        choice,
+      ${this._choiceRow(
+        choice === "skip" ? "mdi:cancel" : "mdi:eye-off-outline",
+        true,
         "If the conditions are not met",
-        (value) => {
-          const skip = value === "skip";
-          if ((choice === "skip") === skip) return;
-          this._change({
-            conditions: {
-              ...show,
-              activate_only_while_met: skip,
-              hide_while_not_met: !skip,
-            },
-          });
-        },
-        "conditions-choice",
+        choice === "skip"
+          ? scheduled
+            ? "Skips this time"
+            : "Not activated; once active, it stays"
+          : "Activated hidden, shown once met",
+        this._selector(
+          { select: { mode: "dropdown", options: CONDITIONS_CHOICES } },
+          choice,
+          "",
+          (value) => {
+            if (!value) return;
+            const skip = value === "skip";
+            if ((choice === "skip") === skip) return;
+            this._change({
+              conditions: {
+                ...show,
+                activate_only_while_met: skip,
+                hide_while_not_met: !skip,
+              },
+            });
+          },
+          "conditions-choice",
+        ),
       )}
       ${this._stateRow("condition", show.conditions, (item) =>
         this._change({

@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Step editor**: *If the conditions are not met* (Conditions) and *Expiration* (Done when, Dismiss when) are built-in rows like the others: the icon and a line about the choice at the start, the dropdown at the end. Expiration's fields show under the row once it is in use, instead of in a collapsible row. The time of *On day* has no label, so it stays on one line with the day.
+
 ## 0.8.3
 
 ### Changed

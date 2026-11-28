@@ -172,6 +172,27 @@ export const STEP_EDITOR_STYLES = css`
     .own-row + .own-row {
       border-top: 1px solid var(--divider-color);
     }
+    /* A built-in row with a dropdown at the end, its fields under it. */
+    .choice-card {
+      container-type: inline-size;
+    }
+    .choice {
+      flex: 0 1 220px;
+      min-width: 0;
+    }
+    /* On a phone the text keeps room next to the dropdown. */
+    @container (max-width: 450px) {
+      .choice {
+        flex-basis: 150px;
+      }
+    }
+    .choice > * {
+      display: block;
+      width: 100%;
+    }
+    .choice-below {
+      padding: 0 16px 12px;
+    }
     /* As Home Assistant draws a person: the picture, or the initials. */
     .avatar {
       flex: none;
