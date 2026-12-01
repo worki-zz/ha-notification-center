@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+### Added
+
+- **Notification state condition**: *Is* or *Is not*, with one or more states, as Home Assistant's own State condition. *Is not* Active and Snoozed with *Any step* is true while no step of the notification is active or snoozed. Any step of the step's own notification leaves out the step itself. With *Is not*, *Now* has no duration; *Within the last* is true when none of the states was reached in that time. Stored as `not_state` (or `state`), each one state or a list.
+- **Notification state trigger**: one or more states; reaching any of them fires.
+
 ### Changed
 
 - **Notification details**: an active notification shows no status badge; the buttons move up into its place. The buttons are coloured as on the notification (its colour while active, grey while snoozed or hidden), and the Snooze times are plain text buttons like the notification's.

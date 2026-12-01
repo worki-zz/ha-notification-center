@@ -1520,10 +1520,32 @@ def _notification_state(value: Any) -> str:
     return cast(str, vol.In(NOTIFICATION_STATES)(cv.string(value)))
 
 
+# One state or a list of them (any of them).
+NOTIFICATION_STATE_LIST: Final = vol.Any(
+    _notification_state, vol.All([_notification_state], vol.Length(min=1))
+)
+
+
+def notification_states(value: Any) -> tuple[str, ...]:
+    """Return the states of a Notification state field: one or a list."""
+    if value is None:
+        return ()
+    if isinstance(value, (list, tuple)):
+        return tuple(str(item) for item in value)
+    return (str(value),)
+
+
+def one_state_field(config: dict[str, Any]) -> dict[str, Any]:
+    """Require Is (``state``) or Is not (``not_state``) of a condition."""
+    if "state" not in config and "not_state" not in config:
+        raise vol.Invalid("state or not_state is required")
+    return config
+
+
 _NOTIFICATION_STATE_FIELDS: dict[vol.Marker, Any] = {
     vol.Required("notification"): _id,
     vol.Optional("step"): _id,
-    vol.Required("state"): _notification_state,
+    vol.Required("state"): NOTIFICATION_STATE_LIST,
     vol.Optional("for"): cv.positive_time_period_dict,
 }
 
@@ -1565,12 +1587,20 @@ OWN_CONDITION_SCHEMAS: Final[dict[str, vol.Schema]] = {
         }
     ),
     TRIGGER_NOTIFICATION_STATE: vol.Schema(
-        {
-            vol.Required("condition"): TRIGGER_NOTIFICATION_STATE,
-            **_NOTIFICATION_STATE_FIELDS,
-            # True if the state was reached within this time.
-            vol.Optional("within"): cv.positive_time_period_dict,
-        }
+        vol.All(
+            {
+                vol.Required("condition"): TRIGGER_NOTIFICATION_STATE,
+                vol.Required("notification"): _id,
+                vol.Optional("step"): _id,
+                # Is: in one of the states; Is not: in none of them.
+                vol.Exclusive("state", "state"): NOTIFICATION_STATE_LIST,
+                vol.Exclusive("not_state", "state"): NOTIFICATION_STATE_LIST,
+                vol.Optional("for"): cv.positive_time_period_dict,
+                # True if the state was reached within this time.
+                vol.Optional("within"): cv.positive_time_period_dict,
+            },
+            one_state_field,
+        )
     ),
 }
 

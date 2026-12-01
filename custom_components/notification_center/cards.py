@@ -217,13 +217,15 @@ class Overrides:
 class StateWatch:
     """A Notification state trigger: report when a step reaches a state.
 
+    ``states``: reaching any of them reports.
+
     ``notification`` is a notification's id or its sensor's entity id;
     ``step`` is a step's id or its number.
     """
 
     notification: str
     step: str | int | None
-    state: str
+    states: tuple[str, ...]
     for_: timedelta | None
     action: Callable[[dict[str, Any], Context | None], None]
     timers: dict[CardKey, CALLBACK_TYPE] = field(default_factory=dict)

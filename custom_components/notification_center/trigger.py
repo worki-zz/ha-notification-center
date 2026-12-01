@@ -27,13 +27,19 @@ import voluptuous as vol
 from .cards import StateWatch
 from .engine import Engine, async_add_refresher, async_add_state_watch, async_get_engine
 from .listed import EntityList, ListedTracker
-from .model import ENTITIES_NUMERIC_FIELDS, ENTITIES_STATE_FIELDS, NOTIFICATION_STATES
+from .model import (
+    ENTITIES_NUMERIC_FIELDS,
+    ENTITIES_STATE_FIELDS,
+    NOTIFICATION_STATE_LIST,
+    notification_states,
+)
 from .runner import trigger_context
 
 NOTIFICATION_STATE_OPTIONS: dict[vol.Marker, Any] = {
     vol.Required("notification"): cv.string,
     vol.Optional("step"): vol.Any(vol.All(vol.Coerce(int), vol.Range(min=1)), str),
-    vol.Required("state"): vol.In(NOTIFICATION_STATES),
+    # One state or a list: reaching any of them fires.
+    vol.Required("state"): NOTIFICATION_STATE_LIST,
     vol.Optional("for"): cv.positive_time_period,
 }
 
@@ -93,18 +99,22 @@ class NotificationStateTrigger(_OptionsTrigger):
     ) -> CALLBACK_TYPE:
         """Follow the cards of the notification."""
         options = self._options
-        state: str = options["state"]
+        states = notification_states(options["state"])
 
         @callback
         def action(variables: dict[str, Any], context: Context | None) -> None:
-            run_action(variables, f"{variables['notification']} {state}", context)
+            run_action(
+                variables,
+                f"{variables['notification']} {variables['to_state']}",
+                context,
+            )
 
         return async_add_state_watch(
             self._hass,
             StateWatch(
                 notification=options["notification"],
                 step=options.get("step"),
-                state=state,
+                states=states,
                 for_=options.get("for"),
                 action=action,
             ),

@@ -18,6 +18,7 @@ notification_state:
       required: true
       selector:
         select:
+          multiple: true
           translation_key: notification_state
           options:
             - active

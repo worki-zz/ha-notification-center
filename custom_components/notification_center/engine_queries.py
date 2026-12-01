@@ -34,6 +34,7 @@ from .model import (
     CHANNEL_PUSH,
     DEVICE_PREFIXES,
     ENTITIES_KINDS,
+    notification_states,
 )
 from .render import render_text
 from .schedule import calendar_between
@@ -65,11 +66,14 @@ class EngineQueries:
         notification: NotificationRunner,
         variables: Mapping[str, Any],
         at: datetime | None = None,
+        *,
+        own_step: str | None = None,
     ) -> bool:
         """Check a Notification entities or Notification state condition.
 
         ``at``: a later time to check a Notification state's time window
         (Within, done today) for, such as when a scheduled step is due.
+        ``own_step``: the step whose conditions these are.
         """
         kind = condition["condition"]
         if kind in ENTITIES_KINDS:
@@ -80,15 +84,34 @@ class EngineQueries:
                     self.hass.states.get(entity_id)
                 )
             return any(True for _ in matching_entities(self.hass, entities, condition))
-        return self.check_notification_state(condition, at)
+        if (
+            own_step is not None
+            and self.resolve_notification(condition["notification"]) != notification.id
+        ):
+            own_step = None
+        return self.check_notification_state(condition, at, own_step=own_step)
 
     def check_notification_state(
-        self: Engine, condition: Mapping[str, Any], at: datetime | None = None
+        self: Engine,
+        condition: Mapping[str, Any],
+        at: datetime | None = None,
+        *,
+        own_step: str | None = None,
     ) -> bool:
-        """Check a Notification state condition, now or at a later time."""
+        """Check a Notification state condition, now or at a later time.
+
+        Is (``state``): a step is in one of the states. Is not
+        (``not_state``): no step is in any of them. ``own_step``: the step
+        whose conditions these are; Any step leaves it out, or the step
+        would change its own condition by activating.
+        """
         notification_id = self.resolve_notification(condition["notification"])
         if notification_id is None:
             return False
+        negate = "not_state" in condition
+        states = notification_states(
+            condition["not_state"] if negate else condition["state"]
+        )
         step = condition.get("step")
         step_id: str | None
         if isinstance(step, int):
@@ -98,25 +121,55 @@ class EngineQueries:
             step_id = notification["steps"][step - 1]["id"]
         else:
             step_id = step
-        state: str = condition["state"]
         if (within := as_period(condition.get("within"))) is not None:
-            reached = self.last_reached(notification_id, step_id, state)
-            return reached is not None and (at or dt_util.utcnow()) - reached <= within
-        needed = as_period(condition.get("for")) or timedelta()
+            now = at or dt_util.utcnow()
+            reached = any(
+                (time := self._last_reached(notification_id, step_id, state, own_step))
+                is not None
+                and now - time <= within
+                for state in states
+            )
+            return reached != negate
+        # Is not: no "for at least" (it would not be clear what it means).
+        needed = (
+            timedelta() if negate else as_period(condition.get("for")) or timedelta()
+        )
         now = at or dt_util.utcnow()
         start = dt_util.start_of_local_day(
             dt_util.as_local(at).date() if at is not None else None
         )
+        found = False
         for card in self.cards_of(notification_id, step_id):
-            if card.status != state:
+            if step_id is None and card.step_id == own_step:
                 continue
-            if state == CLOSED_DONE and (
+            if card.status not in states:
+                continue
+            if card.status == CLOSED_DONE and (
                 card.closed_at is None or card.closed_at < start
             ):
                 continue
             if now - card.state_since >= needed:
-                return True
-        return False
+                found = True
+                break
+        return found != negate
+
+    def _last_reached(
+        self: Engine,
+        notification_id: str,
+        step_id: str | None,
+        state: str,
+        own_step: str | None,
+    ) -> datetime | None:
+        """Return when a step (or any step but ``own_step``) last reached a state."""
+        if step_id is not None or own_step is None:
+            return self.last_reached(notification_id, step_id, state)
+        times = [
+            time
+            for sid in self.history.get(notification_id, {})
+            if sid != own_step
+            and (time := self.last_reached(notification_id, sid, state)) is not None
+        ]
+        return max(times) if times else None
 
     # -- Views for entities and the websocket API ---------------------------
 

@@ -292,7 +292,11 @@
         },
         "state": {
           "name": "Állapot",
-          "description": "Az értesítés állapota."
+          "description": "Igaz, ha egy lépés ezen állapotok egyikében van."
+        },
+        "not_state": {
+          "name": "Állapot nem",
+          "description": "Igaz, ha egyik lépés sincs ezen állapotok egyikében sem. Az Állapot helyett."
         },
         "for": {
           "name": "Legalább ennyi ideje",

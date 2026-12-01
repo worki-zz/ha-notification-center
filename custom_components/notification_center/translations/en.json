@@ -292,7 +292,11 @@
         },
         "state": {
           "name": "State",
-          "description": "The state of the notification."
+          "description": "Is: a step is in one of these states."
+        },
+        "not_state": {
+          "name": "State is not",
+          "description": "Is not: no step is in any of these states. Use it instead of State."
         },
         "for": {
           "name": "For",
