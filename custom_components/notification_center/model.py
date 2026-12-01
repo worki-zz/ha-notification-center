@@ -1138,10 +1138,18 @@ def button_state(button: Mapping[str, Any]) -> str:
     return str(state.get("type") or "unchanged")
 
 
-def snooze_options(button: Mapping[str, Any]) -> list[str]:
-    """Return the snooze times a Snooze button offers: Snooze for first."""
+def snooze_options(button: Mapping[str, Any], weekend: bool = False) -> list[str]:
+    """Return the snooze times a Snooze button offers: Snooze for first.
+
+    On a ``weekend`` day (Saturday or Sunday) Weekend is not offered, unless
+    it is the Snooze for.
+    """
     first = button.get("snooze_for") or DEFAULT_SNOOZE_FOR
-    others = [item for item in button.get("snooze") or [] if item != first]
+    others = [
+        item
+        for item in button.get("snooze") or []
+        if item != first and not (weekend and item == "weekend")
+    ]
     return [first, *others]
 
 

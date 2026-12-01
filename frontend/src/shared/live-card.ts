@@ -125,7 +125,7 @@ export class NotificationCenterLiveCard extends LitElement {
   // The times of the card's Snooze button.
   private _choices(live: LiveCard) {
     const snooze = liveButtons(live).find((item) => item.ask);
-    return snooze ? snoozeChoices(snooze.button) : [];
+    return snooze ? snoozeChoices(snooze.button, new Date()) : [];
   }
 
   private _tap(): void {

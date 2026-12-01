@@ -357,7 +357,7 @@ export class NcDetailsDialog extends LitElement {
   // time, centred.
   private _renderSnooze(data: DetailsData, snooze: LiveButton) {
     return html`<div class="snooze">
-      ${snoozeChoices(snooze.button).map(
+      ${snoozeChoices(snooze.button, new Date()).map(
         (choice) => html`<ha-button
           appearance="plain"
           title=${`${snooze.label} ${choice.label.toLowerCase()}`}

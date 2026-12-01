@@ -219,7 +219,7 @@ class EngineActions:
 
         The chosen time when the button offers it, otherwise its Snooze for.
         """
-        choices = snooze_options(button)
+        choices = snooze_options(button, weekend=dt_util.now().weekday() >= 5)
         if choice is None or choice not in choices:
             choice = choices[0]
         return self.snooze_choice(card, choice)

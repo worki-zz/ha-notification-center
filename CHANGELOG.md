@@ -1,10 +1,10 @@
 # Changelog
 
-## Unreleased
+## 0.8.5
 
 ### Added
 
-- **Snooze**: *Weekend*, a time the Snooze button can offer: the notification comes back on the next Saturday (on a Saturday or a Sunday, the one after), at General's *Tomorrow* time, or at the time it first came for a scheduled step.
+- **Snooze**: *Weekend*, a time the Snooze button can offer: the notification comes back on the next Saturday at General's *Tomorrow* time, or at the time it first came for a scheduled step. On a Saturday or a Sunday it is not offered (as the Snooze for it snoozes until the next Saturday).
 - **Sensors**: `sensor.notification_center` has `upcoming` (snoozed until a time today, scheduled steps due today) and `scheduled` (the same after today), as the Overview's Upcoming and Schedule for everyone.
 
 ### Changed

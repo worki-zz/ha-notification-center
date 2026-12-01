@@ -60,13 +60,19 @@ export const DEFAULT_SNOOZE_FOR = "1h";
 /**
  * The times a Snooze button offers, as `snooze_options` in Home Assistant:
  * its Snooze for first, then the other chosen ones in the fixed order.
+ * With ``now`` (a live notification), Weekend is left out on a Saturday or a
+ * Sunday, unless it is the Snooze for.
  */
-export function snoozeChoices(button: {
-  snooze_for?: string | null;
-  snooze?: string[] | null;
-}): typeof SNOOZE_CHOICES {
+export function snoozeChoices(
+  button: {
+    snooze_for?: string | null;
+    snooze?: string[] | null;
+  },
+  now?: Date,
+): typeof SNOOZE_CHOICES {
   const first = button.snooze_for || DEFAULT_SNOOZE_FOR;
-  const others = button.snooze ?? [];
+  const weekend = now !== undefined && (now.getDay() === 0 || now.getDay() === 6);
+  const others = (button.snooze ?? []).filter((key) => !(weekend && key === "weekend"));
   return [
     ...SNOOZE_CHOICES.filter((choice) => choice.key === first),
     ...SNOOZE_CHOICES.filter((choice) => choice.key !== first && others.includes(choice.key)),
@@ -267,7 +273,7 @@ export function liveButtons(live: LiveCard): LiveButton[] {
   const result: LiveButton[] = [];
   for (const button of effectiveButtons(live.category, live.step)) {
     if (!button.enabled || button.type === "tap") continue;
-    const ask = button.type === "snooze" && snoozeChoices(button).length > 1;
+    const ask = button.type === "snooze" && snoozeChoices(button, new Date()).length > 1;
     const defaults = DEFAULTS[button.type] ?? DEFAULTS.custom;
     result.push({
       button,
