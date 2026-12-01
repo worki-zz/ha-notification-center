@@ -314,7 +314,11 @@ export class NcDetailsDialog extends LitElement {
         ${this._renderImage(data) ?? this._icon(data, true)} ${this._top(data)}
         ${data.message ? html`<div class="message">${data.message}</div>` : nothing}
         ${open && card.info ? html`<div class="info">${card.info}</div>` : nothing}
-        <span class="badge" style="--badge-color: ${data.statusColor}">${statusLabel(hass, data, this._now)}</span>
+        ${card?.status === "active"
+          ? nothing
+          : html`<span class="badge" style="--badge-color: ${data.statusColor}"
+              >${statusLabel(hass, data, this._now)}</span
+            >`}
         ${undo
           ? html`<ha-button appearance="plain" class="undo" @click=${() => this._undo(data)}>
               <ha-icon slot="start" icon="mdi:undo-variant"></ha-icon>
@@ -335,7 +339,13 @@ export class NcDetailsDialog extends LitElement {
     const buttons = shown.filter((button) => !button.ask);
     const snooze = shown.find((button) => button.ask);
     if (!buttons.length && !snooze) return nothing;
-    return html`<div class="controls">
+    // Coloured as on the notification: its colour while active, grey else.
+    const color = cssColor(live.color);
+    const active = data.card?.status === "active";
+    return html`<div
+      class="controls colored ${active ? "active" : ""}"
+      style="--nc-color: ${color}; --nc-frame-color: ${active ? color : "var(--secondary-text-color)"}"
+    >
       ${buttons.length
         ? html`<ha-control-button-group class="buttons">
             ${buttons.map(
@@ -354,21 +364,18 @@ export class NcDetailsDialog extends LitElement {
   }
 
   // Snooze with several times: side by side plain buttons, one for each
-  // time, centred.
+  // time, centred, like the text buttons of the notification.
   private _renderSnooze(data: DetailsData, snooze: LiveButton) {
     return html`<div class="snooze">
       ${snoozeChoices(snooze.button, new Date()).map(
-        (choice) => html`<ha-button
-          appearance="plain"
+        (choice) => html`<ha-control-button
+          class="plain"
+          .label=${`${snooze.label} ${choice.label.toLowerCase()}`}
           title=${`${snooze.label} ${choice.label.toLowerCase()}`}
           @click=${() => this._press(data, snooze, choice.key)}
         >
-          <ha-icon
-            slot="start"
-            .icon=${/\d+[mh]$/.test(choice.key) ? "mdi:timer-outline" : "mdi:calendar-today"}
-          ></ha-icon>
-          ${choice.label}
-        </ha-button>`,
+          <span>${choice.label}</span>
+        </ha-control-button>`,
       )}
     </div>`;
   }
@@ -556,6 +563,17 @@ export class NcDetailsDialog extends LitElement {
       gap: 16px;
       padding-top: 48px;
     }
+    /* Active: no status badge; the controls take its place. */
+    .controls.active {
+      padding-top: 24px;
+    }
+    /* The buttons coloured as on the notification. */
+    .controls.colored ha-control-button {
+      --control-button-background-color: var(--nc-frame-color);
+      --control-button-icon-color: var(--nc-frame-color);
+      --control-button-focus-color: var(--nc-frame-color);
+      --ha-ripple-color: var(--nc-color);
+    }
     /* The buttons as in the vacuum's more info dialog. */
     .buttons {
       --control-button-group-thickness: 48px;
@@ -571,6 +589,17 @@ export class NcDetailsDialog extends LitElement {
       flex-wrap: wrap;
       justify-content: center;
       gap: 8px;
+    }
+    .snooze ha-control-button {
+      height: 40px;
+      min-width: 52px;
+      --control-button-padding: 0 12px;
+      --control-button-border-radius: var(--ha-border-radius-lg, 12px);
+      --control-button-background-opacity: 0;
+      font-size: var(--ha-font-size-m, 14px);
+    }
+    .snooze ha-control-button:hover {
+      --control-button-background-opacity: 0.2;
     }
     /* Several cards: the rows of the Overview. */
     .picker {
