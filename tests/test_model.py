@@ -580,6 +580,15 @@ async def test_snooze_options_can_be_empty(hass: HomeAssistant) -> None:
     assert snooze_options(snooze) == ["1h"]
 
 
+def test_weekend_is_not_offered_on_a_weekend() -> None:
+    """On a Saturday or a Sunday Weekend is left out, unless it is the Snooze for."""
+    button = {"snooze_for": "1h", "snooze": ["weekend", "tomorrow"]}
+    assert snooze_options(button) == ["1h", "weekend", "tomorrow"]
+    assert snooze_options(button, weekend=True) == ["1h", "tomorrow"]
+    button = {"snooze_for": "weekend", "snooze": ["tomorrow"]}
+    assert snooze_options(button, weekend=True) == ["weekend", "tomorrow"]
+
+
 async def test_run_state_actions_is_stored_only_when_off(
     hass: HomeAssistant,
 ) -> None:

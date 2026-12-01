@@ -7,9 +7,12 @@ like any Home Assistant entity. The summary sensor
 
 Every channel has a diagnostic sensor, ``sensor.nc_channel_<channel>``: the
 Dashboard's counts the cards it shows now, Push's
-(``sensor.nc_channel_push``) the cards on the phones. A light, speaker or siren's is
-named after its entity (``sensor.nc_channel_light_kitchen_strip``) and counts
-the cards it sends now.
+(``sensor.nc_channel_push``) the cards on the phones. A light, speaker or siren's
+entity id comes from its entity (``sensor.nc_channel_light_kitchen_strip``), its
+name is the channel's as the settings show it (*Kitchen strip channel*), and it
+counts the cards it sends now. The summary and the channels' sensors also count
+what comes later, as the Overview: ``upcoming`` (today) and ``scheduled``
+(after today).
 """
 
 from __future__ import annotations
@@ -22,9 +25,10 @@ from homeassistant.components.sensor import (
     SensorStateClass,
 )
 from homeassistant.const import EntityCategory
-from homeassistant.core import HomeAssistant, callback
+from homeassistant.core import Event, EventStateChangedData, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.util import slugify
 
 from .const import (
@@ -367,14 +371,31 @@ class DeviceChannelSensor(SensorEntity):
         self._attr_unique_id = f"{UNIQUE_ID_CHANNEL_PREFIX}{key}"
         self._attr_device_info = info
         self._attr_icon = _DEVICE_ICONS.get(kind)
-        self._attr_name = f"{kind.capitalize()} channel {object_id.replace('_', ' ')}"
+        self._source = entity_id
+        self._attr_name = self._name_of(None)
         self.entity_id = f"sensor.nc_channel_{kind}_{object_id}"
 
+    def _name_of(self, hass: HomeAssistant | None) -> str:
+        """Return the name: the channel's, as the settings show it (its entity's)."""
+        state = hass.states.get(self._source) if hass is not None else None
+        name = state.name if state is not None else self._source
+        return f"{name} channel"
+
     async def async_added_to_hass(self) -> None:
-        """Follow the engine and the device."""
+        """Follow the engine, the device and the name of its entity."""
+        self._attr_name = self._name_of(self.hass)
         self.async_on_remove(self._engine.async_add_listener(self._changed, late=True))
         if self._engine.devices is not None:
             self.async_on_remove(self._engine.devices.add_listener(self._changed))
+        self.async_on_remove(
+            async_track_state_change_event(self.hass, self._source, self._renamed)
+        )
+
+    @callback
+    def _renamed(self, _event: Event[EventStateChangedData]) -> None:
+        if (name := self._name_of(self.hass)) != self._attr_name:
+            self._attr_name = name
+            self.async_write_ha_state()
 
     @callback
     def _changed(self) -> None:

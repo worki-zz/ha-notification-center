@@ -1,5 +1,18 @@
 # Changelog
 
+## 0.8.5
+
+### Added
+
+- **Snooze**: *Weekend*, a time the Snooze button can offer: the notification comes back on the next Saturday at General's *Tomorrow* time, or at the time it first came for a scheduled step. On a Saturday or a Sunday it is not offered (as the Snooze for it snoozes until the next Saturday).
+- **Sensors**: `sensor.notification_center` has `upcoming` (snoozed until a time today, scheduled steps due today) and `scheduled` (the same after today), as the Overview's Upcoming and Schedule for everyone.
+
+### Changed
+
+- **Dashboard channel sensor**: `upcoming` counts what the Overview's Upcoming shows for anyone, also the notifications snoozed until today and the scheduled steps due today, not only the held back ones; `scheduled` counts the ones after today. The Push, light, speaker and siren sensors count the same for their channel.
+- **Light, speaker and siren sensors** are named after the channel as the settings show it, their entity's name (*Kitchen strip channel*), instead of the entity id; a rename of the entity follows.
+- **Notification details**: the Status view's subtitle is *Notification status*. Snooze with several times is a row of plain buttons, one for each time, centred, instead of a menu.
+
 ## 0.8.4
 
 ### Changed

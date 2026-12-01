@@ -233,6 +233,44 @@ async def test_calendar_step_upcoming_active_dismissed(
     assert center.attrs("sensor.nc_mixed_waste")["last_done"] is None
 
 
+async def test_sensors_count_upcoming_and_scheduled(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    budapest: None,
+) -> None:
+    """The summary and the Dashboard sensor count Upcoming and Schedule."""
+    center = await load(hass, config_entry)
+    await center.add("Mixed waste", _scheduled(WEEKLY_WASTE))
+
+    def counts(entity_id: str) -> tuple[int, int]:
+        attrs = center.attrs(entity_id)
+        return attrs["upcoming"], attrs["scheduled"]
+
+    for entity_id in ("sensor.notification_center", "sensor.nc_channel_dashboard"):
+        assert counts(entity_id) == (0, 1)
+
+    await _move(hass, freezer, "2026-11-18 00:00")
+    for entity_id in ("sensor.notification_center", "sensor.nc_channel_dashboard"):
+        assert counts(entity_id) == (1, 0)
+
+    # Active: counted by its card, not as due.
+    await _move(hass, freezer, "2026-11-18 19:00")
+    assert counts("sensor.notification_center") == (0, 0)
+
+    # Snoozed until a time today, then until tomorrow.
+    engine = center.engine
+    card = next(card for card in engine.cards.values() if card.is_open)
+    engine.snooze(card, dt_util.utcnow() + timedelta(hours=1), "button")
+    await hass.async_block_till_done()
+    assert counts("sensor.notification_center") == (1, 0)
+    assert counts("sensor.nc_channel_dashboard") == (1, 0)
+    engine.snooze(card, engine.snooze_tomorrow(card), "button")
+    await hass.async_block_till_done()
+    assert counts("sensor.notification_center") == (0, 1)
+    assert counts("sensor.nc_channel_dashboard") == (0, 1)
+
+
 async def test_scheduled_card_waits_for_conditions(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,

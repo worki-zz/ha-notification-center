@@ -143,7 +143,8 @@ BUTTON_EFFECTS: Final = {
 BUTTON_STATES: Final = ("unchanged", "done", "dismiss", "snooze", "mute")
 # The snooze times a Snooze button can offer, in this order. The minutes and
 # hours count from now; the days come back on that day, at the time the card
-# first came (a scheduled step) or at General's "Tomorrow" time.
+# first came (a scheduled step) or at General's "Tomorrow" time; Weekend on
+# the next Saturday.
 SNOOZE_CHOICES: Final = (
     "15m",
     "30m",
@@ -155,6 +156,7 @@ SNOOZE_CHOICES: Final = (
     "tomorrow",
     "2d",
     "3d",
+    "weekend",
     "1w",
     "2w",
     "1mo",
@@ -1136,10 +1138,18 @@ def button_state(button: Mapping[str, Any]) -> str:
     return str(state.get("type") or "unchanged")
 
 
-def snooze_options(button: Mapping[str, Any]) -> list[str]:
-    """Return the snooze times a Snooze button offers: Snooze for first."""
+def snooze_options(button: Mapping[str, Any], weekend: bool = False) -> list[str]:
+    """Return the snooze times a Snooze button offers: Snooze for first.
+
+    On a ``weekend`` day (Saturday or Sunday) Weekend is not offered, unless
+    it is the Snooze for.
+    """
     first = button.get("snooze_for") or DEFAULT_SNOOZE_FOR
-    others = [item for item in button.get("snooze") or [] if item != first]
+    others = [
+        item
+        for item in button.get("snooze") or []
+        if item != first and not (weekend and item == "weekend")
+    ]
     return [first, *others]
 
 

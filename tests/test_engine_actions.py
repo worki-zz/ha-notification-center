@@ -388,8 +388,18 @@ async def test_snooze_choices(
         "08:00",
     )
     assert local("1w").date().isoformat() == "2026-02-07"
+    # Weekend: the next Saturday; on a Saturday (today) the one after.
+    assert local("weekend").date().isoformat() == "2026-02-07"
+    assert local("weekend").strftime("%H:%M") == "08:00"
     # A month later, or that month's last day.
     assert local("1mo").date().isoformat() == "2026-02-28"
+    # From a Wednesday: that week's Saturday.
+    freezer.move_to(
+        dt_util.as_utc(
+            datetime(2026, 2, 4, 20, 0, tzinfo=dt_util.get_default_time_zone())
+        )
+    )
+    assert local("weekend").date().isoformat() == "2026-02-07"
 
 
 async def test_group_member_custom_action(center: Center) -> None:

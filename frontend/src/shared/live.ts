@@ -46,6 +46,7 @@ export const SNOOZE_CHOICES: { key: string; text: string; label: string }[] = [
   { key: "tomorrow", text: "Tomorrow", label: "Tomorrow" },
   { key: "2d", text: "2 d", label: "2 days" },
   { key: "3d", text: "3 d", label: "3 days" },
+  { key: "weekend", text: "Weekend", label: "Weekend" },
   { key: "1w", text: "1 w", label: "1 week" },
   { key: "2w", text: "2 w", label: "2 weeks" },
   { key: "1mo", text: "1 mo", label: "1 month" },
@@ -59,13 +60,19 @@ export const DEFAULT_SNOOZE_FOR = "1h";
 /**
  * The times a Snooze button offers, as `snooze_options` in Home Assistant:
  * its Snooze for first, then the other chosen ones in the fixed order.
+ * With ``now`` (a live notification), Weekend is left out on a Saturday or a
+ * Sunday, unless it is the Snooze for.
  */
-export function snoozeChoices(button: {
-  snooze_for?: string | null;
-  snooze?: string[] | null;
-}): typeof SNOOZE_CHOICES {
+export function snoozeChoices(
+  button: {
+    snooze_for?: string | null;
+    snooze?: string[] | null;
+  },
+  now?: Date,
+): typeof SNOOZE_CHOICES {
   const first = button.snooze_for || DEFAULT_SNOOZE_FOR;
-  const others = button.snooze ?? [];
+  const weekend = now !== undefined && (now.getDay() === 0 || now.getDay() === 6);
+  const others = (button.snooze ?? []).filter((key) => !(weekend && key === "weekend"));
   return [
     ...SNOOZE_CHOICES.filter((choice) => choice.key === first),
     ...SNOOZE_CHOICES.filter((choice) => choice.key !== first && others.includes(choice.key)),
@@ -266,7 +273,7 @@ export function liveButtons(live: LiveCard): LiveButton[] {
   const result: LiveButton[] = [];
   for (const button of effectiveButtons(live.category, live.step)) {
     if (!button.enabled || button.type === "tap") continue;
-    const ask = button.type === "snooze" && snoozeChoices(button).length > 1;
+    const ask = button.type === "snooze" && snoozeChoices(button, new Date()).length > 1;
     const defaults = DEFAULTS[button.type] ?? DEFAULTS.custom;
     result.push({
       button,

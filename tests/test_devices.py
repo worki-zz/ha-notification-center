@@ -90,6 +90,20 @@ async def _light(center: Center, **settings: Any) -> str:
     return f"light:{item['id']}"
 
 
+async def test_channel_sensor_named_after_the_channel(
+    center: Center, hass: HomeAssistant
+) -> None:
+    """A light's sensor has the channel's name (its entity's), and follows it."""
+    await center.set("light.strip", "off", friendly_name="Kitchen Strip")
+    await _light(center)
+    name = center.attrs("sensor.nc_channel_light_strip")["friendly_name"]
+    assert name == "Notification Center Kitchen Strip channel"
+
+    await center.set("light.strip", "off", friendly_name="Hall strip")
+    name = center.attrs("sensor.nc_channel_light_strip")["friendly_name"]
+    assert name == "Notification Center Hall strip channel"
+
+
 async def test_light_shows_and_goes_back(center: Center, hass: HomeAssistant) -> None:
     """The light shows the colour, then goes back to how it was."""
     await center.set("light.strip", "off", supported_color_modes=["hs"])

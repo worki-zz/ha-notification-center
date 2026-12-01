@@ -162,8 +162,8 @@ export class NcDetailsDialog extends LitElement {
     const status = this._view === "status" && data;
     const subtitle = status
       ? data.steps > 1
-        ? `Status · Step ${data.stepNumber} of ${data.steps}`
-        : "Status"
+        ? `Notification status · Step ${data.stepNumber} of ${data.steps}`
+        : "Notification status"
       : "Notification details";
     return html`<ha-dialog
       .open=${this._open}
@@ -175,7 +175,7 @@ export class NcDetailsDialog extends LitElement {
       ${data
         ? html`<ha-icon-button
             slot="headerActionItems"
-            .label=${status ? "Notification details" : "Status"}
+            .label=${status ? "Notification details" : "Notification status"}
             @click=${() => (this._view = status ? "details" : "status")}
           >
             <ha-icon .icon=${status ? "mdi:text-box-outline" : "mdi:list-status"}></ha-icon>
@@ -330,7 +330,8 @@ export class NcDetailsDialog extends LitElement {
     const live = data.live;
     const order = effectiveButtons(live.category, live.step).map((button) => button.id);
     const shown = liveButtons(live).sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
-    // Snooze with one time is a button of the group; with several, a menu under it.
+    // Snooze with one time is a button of the group; with several, a row of
+    // plain buttons under it, one for each time.
     const buttons = shown.filter((button) => !button.ask);
     const snooze = shown.find((button) => button.ask);
     if (!buttons.length && !snooze) return nothing;
@@ -352,25 +353,24 @@ export class NcDetailsDialog extends LitElement {
     </div>`;
   }
 
-  // Snooze with several times: a menu that shows only its icon and "Snooze"
-  // while closed.
+  // Snooze with several times: side by side plain buttons, one for each
+  // time, centred.
   private _renderSnooze(data: DetailsData, snooze: LiveButton) {
-    const choices = snoozeChoices(snooze.button);
-    return html`<ha-control-select-menu
-      class="snooze"
-      .label=${snooze.label}
-      .options=${choices.map((choice) => ({
-        value: choice.key,
-        label: choice.label,
-        icon: /\d+[mh]$/.test(choice.key) ? "mdi:timer-outline" : "mdi:calendar-today",
-      }))}
-      @wa-select=${(ev: CustomEvent<{ item?: { value?: string } }>) => {
-        const choice = ev.detail.item?.value;
-        if (choice) this._press(data, snooze, choice);
-      }}
-    >
-      <ha-icon slot="icon" .icon=${snooze.icon}></ha-icon>
-    </ha-control-select-menu>`;
+    return html`<div class="snooze">
+      ${snoozeChoices(snooze.button, new Date()).map(
+        (choice) => html`<ha-button
+          appearance="plain"
+          title=${`${snooze.label} ${choice.label.toLowerCase()}`}
+          @click=${() => this._press(data, snooze, choice.key)}
+        >
+          <ha-icon
+            slot="start"
+            .icon=${/\d+[mh]$/.test(choice.key) ? "mdi:timer-outline" : "mdi:calendar-today"}
+          ></ha-icon>
+          ${choice.label}
+        </ha-button>`,
+      )}
+    </div>`;
   }
 
   // A scheduled step not due yet: Done and Dismiss (early), as on Upcoming.
@@ -567,9 +567,10 @@ export class NcDetailsDialog extends LitElement {
       flex: none;
     }
     .snooze {
-      width: 100%;
-      max-width: 320px;
-      --control-select-menu-border-radius: 16px;
+      display: flex;
+      flex-wrap: wrap;
+      justify-content: center;
+      gap: 8px;
     }
     /* Several cards: the rows of the Overview. */
     .picker {
