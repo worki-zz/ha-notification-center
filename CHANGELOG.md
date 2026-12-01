@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.8.6
+
+### Changed
+
+- **Notification details**: an active notification shows no status badge; the buttons move up into its place. The buttons are coloured as on the notification (its colour while active, grey while snoozed or hidden), and the Snooze times are plain text buttons like the notification's.
+
 ## 0.8.5
 
 ### Added
