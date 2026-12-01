@@ -663,10 +663,18 @@ export function pinnedState(items: Obj[] | undefined): Obj | undefined {
   return (items ?? []).find((item) => item[PINNED_STATE]);
 }
 
+// A state set on a Notification state row: Is (state) or Is not (not_state).
+function hasStates(options: Obj | undefined): boolean {
+  return (["state", "not_state"] as const).some((key) => {
+    const value = options?.[key];
+    return Array.isArray(value) ? value.length > 0 : !!value;
+  });
+}
+
 /** The items without the Notification state row's mark; the row only when it is set. */
 function savedState(items: Obj[]): Obj[] {
   return items
-    .filter((item) => !item[PINNED_STATE] || !!(item.options as Obj | undefined)?.state)
+    .filter((item) => !item[PINNED_STATE] || hasStates(item.options as Obj | undefined))
     .map((item) => {
       if (!item[PINNED_STATE]) return item;
       const { [PINNED_STATE]: _mark, ...rest } = item;

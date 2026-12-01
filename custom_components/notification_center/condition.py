@@ -25,12 +25,19 @@ import voluptuous as vol
 
 from .engine import async_get_engine
 from .listed import EntityList, matching_entities
-from .model import ENTITIES_NUMERIC_FIELDS, ENTITIES_STATE_FIELDS, NOTIFICATION_STATES
+from .model import (
+    ENTITIES_NUMERIC_FIELDS,
+    ENTITIES_STATE_FIELDS,
+    NOTIFICATION_STATE_LIST,
+    one_state_field,
+)
 
-NOTIFICATION_STATE_OPTIONS: dict[vol.Marker, Any] = {
+# A condition: Is (state) or Is not (not_state), each one state or a list.
+NOTIFICATION_STATE_CONDITION_OPTIONS: dict[vol.Marker, Any] = {
     vol.Required("notification"): cv.string,
     vol.Optional("step"): vol.Any(vol.All(vol.Coerce(int), vol.Range(min=1)), str),
-    vol.Required("state"): vol.In(NOTIFICATION_STATES),
+    vol.Exclusive("state", "state"): NOTIFICATION_STATE_LIST,
+    vol.Exclusive("not_state", "state"): NOTIFICATION_STATE_LIST,
     vol.Optional("for"): cv.positive_time_period,
     # True if the state was reached within this time.
     vol.Optional("within"): cv.positive_time_period,
@@ -51,6 +58,8 @@ class _OptionsCondition(Condition):
     """A condition whose fields are all options."""
 
     OPTIONS: ClassVar[dict[Any, Any]] = {}
+    # A check of the options together, after their fields.
+    CHECK: ClassVar[Any] = None
     _options: dict[str, Any]
 
     @classmethod
@@ -70,7 +79,10 @@ class _OptionsCondition(Condition):
         cls, hass: HomeAssistant, config: ConfigType
     ) -> ConfigType:
         """Validate the options."""
-        schema = vol.Schema({vol.Required(CONF_OPTIONS): cls.OPTIONS})
+        options: Any = cls.OPTIONS
+        if cls.CHECK is not None:
+            options = vol.All(vol.Schema(cls.OPTIONS), cls.CHECK)
+        schema = vol.Schema({vol.Required(CONF_OPTIONS): options})
         return cast(ConfigType, schema(config))
 
     def __init__(self, hass: HomeAssistant, config: ConditionConfig) -> None:
@@ -80,9 +92,10 @@ class _OptionsCondition(Condition):
 
 
 class NotificationStateCondition(_OptionsCondition):
-    """True if a notification (or one of its steps) is in a state."""
+    """True if a notification (or one of its steps) is (not) in a state."""
 
-    OPTIONS = NOTIFICATION_STATE_OPTIONS
+    OPTIONS = NOTIFICATION_STATE_CONDITION_OPTIONS
+    CHECK = one_state_field
 
     @override
     def _async_check(self, **kwargs: Unpack[ConditionCheckParams]) -> bool:

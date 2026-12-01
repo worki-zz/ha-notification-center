@@ -14,16 +14,18 @@ notification_state:
           min: 1
           max: 20
           mode: box
-    state:
-      required: true
+    state: &states
+      required: false
       selector:
         select:
+          multiple: true
           translation_key: notification_state
           options:
             - active
             - done
             - snoozed
             - dismissed
+    not_state: *states
     for: &for
       required: false
       selector:

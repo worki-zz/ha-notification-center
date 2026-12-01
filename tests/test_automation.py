@@ -72,6 +72,28 @@ async def test_notification_state_trigger(hass: HomeAssistant, center: Center) -
     assert fired[0].data["notification"] == "sensor.nc_plants"
 
 
+async def test_notification_state_trigger_any_of_states(
+    hass: HomeAssistant, center: Center
+) -> None:
+    """A list of states: reaching any of them fires."""
+    await center.add("Plants", step())
+    fired = _capture(hass, "fired")
+    await _automation(
+        hass,
+        {
+            "trigger": "notification_center.notification_state",
+            "notification": "sensor.nc_plants",
+            "state": ["done", "dismissed"],
+        },
+    )
+    await center.call("trigger", "sensor.nc_plants")
+    assert fired == []
+    await center.call("done", "sensor.nc_plants")
+    await center.call("trigger", "sensor.nc_plants")
+    await center.call("clear", "sensor.nc_plants")
+    assert len(fired) == 2
+
+
 async def test_entities_state_trigger(hass: HomeAssistant, center: Center) -> None:
     """An automation fires when a listed entity starts to match."""
     await center.set("binary_sensor.front", "on", device_class="door")
@@ -113,6 +135,32 @@ async def test_notification_state_condition(
     await hass.async_block_till_done()
     assert fired == []
     await center.call("done", "sensor.nc_plants")
+    hass.bus.async_fire("check")
+    await hass.async_block_till_done()
+    assert len(fired) == 1
+
+
+async def test_notification_state_condition_is_not(
+    hass: HomeAssistant, center: Center
+) -> None:
+    """Is not: true while no step of the notification is active or snoozed."""
+    await center.add("Plants", step())
+    fired = _capture(hass, "fired")
+    await _automation(
+        hass,
+        {"trigger": "event", "event_type": "check"},
+        conditions=[
+            {
+                "condition": "notification_center.notification_state",
+                "notification": "sensor.nc_plants",
+                "not_state": ["active", "snoozed"],
+            }
+        ],
+    )
+    hass.bus.async_fire("check")
+    await hass.async_block_till_done()
+    assert len(fired) == 1
+    await center.call("trigger", "sensor.nc_plants")
     hass.bus.async_fire("check")
     await hass.async_block_till_done()
     assert len(fired) == 1

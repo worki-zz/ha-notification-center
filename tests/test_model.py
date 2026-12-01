@@ -264,6 +264,41 @@ async def test_invalid_configs(hass: HomeAssistant, change: Any, message: str) -
         await async_validate_config(hass, config)
 
 
+@pytest.mark.parametrize(
+    ("options", "valid"),
+    [
+        ({"state": ["active", "snoozed"]}, True),
+        ({"not_state": "active"}, True),
+        ({"not_state": ["active", "snoozed"], "within": {"hours": 1}}, True),
+        ({}, False),
+        ({"state": "active", "not_state": "done"}, False),
+        ({"not_state": []}, False),
+    ],
+)
+async def test_notification_state_condition_is_or_is_not(
+    hass: HomeAssistant, options: dict[str, Any], valid: bool
+) -> None:
+    """A Notification state condition has Is (state) or Is not (not_state)."""
+    config = _with_notification()
+    config["notifications"].append({"name": "Other", "steps": [{"message": "Hi"}]})
+    config = await async_validate_config(hass, config)
+    other = config["notifications"][1]["id"]
+    config["notifications"][0]["steps"][0]["conditions"] = {
+        "conditions": [
+            {
+                "condition": "notification_center.notification_state",
+                "notification": other,
+                **options,
+            }
+        ]
+    }
+    if valid:
+        await async_validate_config(hass, config)
+    else:
+        with pytest.raises(ConfigValidationError):
+            await async_validate_config(hass, config)
+
+
 async def test_step_channels_store_only_changes(hass: HomeAssistant) -> None:
     config = await async_validate_config(
         hass, _with_notification(channels={"dashboard": {"modes": []}})

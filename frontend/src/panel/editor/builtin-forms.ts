@@ -134,10 +134,30 @@ const STATES = [
   { value: "snoozed", label: "Snoozed" },
 ];
 
+const asStates = (value: unknown): string[] =>
+  value === undefined || value === null || value === ""
+    ? []
+    : Array.isArray(value)
+      ? value.map(String)
+      : [String(value)];
+
 /** True when the Notification state row tests something (a state is set). */
 export function stateFilled(options: Obj | undefined): boolean {
-  return !!options?.state;
+  return asStates(options?.state).length > 0 || asStates(options?.not_state).length > 0;
 }
+
+// The states of a condition, Is (state) or Is not (not_state), as Home
+// Assistant's own State condition asks for them: several at once.
+const STATE_SELECTOR = { select: { mode: "dropdown", multiple: true, options: STATES } };
+const MATCH_FIELD = {
+  name: "match",
+  selector: {
+    choose: {
+      translation_key: "nc.match_type",
+      choices: { is: { selector: STATE_SELECTOR }, is_not: { selector: STATE_SELECTOR } },
+    },
+  },
+};
 
 // Finds the steps of a notification (their names) from its sensor; "" is
 // the notification being edited. The editor sets it, since only it knows
@@ -166,7 +186,26 @@ const TIME_FIELD = {
   },
 };
 
+// Is not: none of the states now, or none reached within the last while
+// (no "for at least": it would not be clear what it means).
+const NOT_TIME_FIELD = {
+  name: "time",
+  selector: {
+    choose: {
+      translation_key: "nc.state_not_time",
+      choices: {
+        now: { selector: { constant: { value: true, label: "In none of them now" } } },
+        within: { selector: { duration: {} } },
+      },
+    },
+  },
+};
+
 const OWN_LABELS: Record<string, string> = {
+  "nc.state_not_time.choices.now": "Now",
+  "nc.state_not_time.choices.within": "Within the last",
+  "nc.match_type.choices.is": "Is",
+  "nc.match_type.choices.is_not": "Is not",
   "nc.state_time.choices.now": "Now, for at least",
   "nc.state_time.choices.within": "Within the last",
 };
@@ -181,7 +220,8 @@ export class NcStateForm extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
 
   // The options: notification (its sensor, in a list row), step (its
-  // number, or an id from an automation), state, for, within.
+  // number, or an id from an automation), state or not_state (one or a
+  // list), for, within.
   @property({ attribute: false }) public value: Obj = {};
 
   // The built-in row: the step being edited (from 0) and how many there are.
@@ -251,8 +291,11 @@ export class NcStateForm extends LitElement {
   protected override render() {
     if (!this.hass) return nothing;
     const step = this._step();
-    const state = (this.value.state as string | undefined) ?? "";
+    const states = asStates(this.value.state);
+    const notStates = asStates(this.value.not_state);
+    const negate = this.condition && this.value.not_state !== undefined;
     const within = this.condition && this.value.within !== undefined;
+    const closed = (negate ? notStates : states).some((s) => s === "done" || s === "dismissed");
     return html`${this.withNotification
         ? html`<ha-form
             .hass=${this.hass}
@@ -278,22 +321,16 @@ export class NcStateForm extends LitElement {
           (value) => this._setStep(String(value)),
           { className: "grow" },
         )}
-        ${field(
-          this.hass,
-          { select: { mode: "dropdown", options: STATES } },
-          state,
-          "State",
-          (value) => {
-            const changes: Obj = { state: value };
-            // The built-in row stores the step with the state, so it stays
-            // the one shown.
-            if (!this.withNotification && value && this.value.step === undefined) {
-              changes.step = this.stepIndex;
-            }
-            this._emit(changes);
-          },
-          { className: "grow", clearable: !this.withNotification },
-        )}
+        ${this.condition
+          ? nothing
+          : field(
+              this.hass,
+              STATE_SELECTOR,
+              states,
+              "State",
+              (value) => this._setStates({ state: value }),
+              { className: "grow" },
+            )}
         ${this.condition
           ? nothing
           : field(
@@ -309,24 +346,79 @@ export class NcStateForm extends LitElement {
         ? html`<ha-form
             .hass=${this.hass}
             .data=${{
+              match: negate
+                ? { active_choice: "is_not", is_not: notStates }
+                : this.value.state !== undefined
+                  ? { active_choice: "is", is: states }
+                  : undefined,
+            }}
+            .schema=${[MATCH_FIELD]}
+            .disabled=${this.disabled}
+            .computeLabel=${() => "State"}
+            .localizeValue=${this._localizeValue}
+            @value-changed=${this._matchChanged}
+          ></ha-form>`
+        : nothing}
+      ${this.condition
+        ? html`<ha-form
+            .hass=${this.hass}
+            .data=${{
               time: within
                 ? { active_choice: "within", within: this.value.within }
-                : { active_choice: "now", now: this.value.for },
+                : { active_choice: "now", now: negate ? true : this.value.for },
             }}
-            .schema=${[TIME_FIELD]}
+            .schema=${[negate ? NOT_TIME_FIELD : TIME_FIELD]}
             .disabled=${this.disabled}
             .computeLabel=${() => "When"}
-            .localizeValue=${(key: string) => OWN_LABELS[key] ?? this.hass?.localize?.(key) ?? key}
+            .localizeValue=${this._localizeValue}
             @value-changed=${this._timeChanged}
           ></ha-form>`
         : nothing}
-      ${this.condition && !within && (state === "done" || state === "dismissed")
+      ${this.condition && !within && closed
         ? html`<div class="help">
             Now counts only today's notifications: they are forgotten at midnight. For one done
             yesterday evening, use Within the last.
           </div>`
         : nothing}`;
   }
+
+  private _localizeValue = (key: string): string =>
+    OWN_LABELS[key] ?? this.hass?.localize?.(key) ?? key;
+
+  // Sets Is (state) or Is not (not_state); an empty list clears the row.
+  private _setStates(changes: { state?: unknown; not_state?: unknown }): void {
+    const value: Obj = { state: undefined, not_state: undefined };
+    for (const [key, states] of Object.entries(changes)) {
+      const list = asStates(states);
+      if (list.length) value[key] = list;
+    }
+    // Is not has no "for at least".
+    if (value.not_state !== undefined) value.for = undefined;
+    // The built-in row stores the step with the state, so it stays the one
+    // shown.
+    const filled = value.state !== undefined || value.not_state !== undefined;
+    if (!this.withNotification && filled && this.value.step === undefined) {
+      value.step = this.stepIndex;
+    }
+    this._emit(value);
+  }
+
+  private _matchChanged = (ev: CustomEvent<{ value: Obj }>): void => {
+    ev.stopPropagation();
+    const match = ev.detail.value.match as
+      | { active_choice?: string; is?: unknown; is_not?: unknown }
+      | undefined;
+    if (!match || typeof match !== "object") {
+      this._setStates({});
+      return;
+    }
+    // Switching keeps the states chosen.
+    if (match.active_choice === "is_not") {
+      this._setStates({ not_state: match.is_not ?? match.is ?? [] });
+    } else {
+      this._setStates({ state: match.is ?? match.is_not ?? [] });
+    }
+  };
 
   private _timeChanged = (ev: CustomEvent<{ value: Obj }>): void => {
     ev.stopPropagation();
@@ -336,8 +428,15 @@ export class NcStateForm extends LitElement {
       return;
     }
     const choice = time.active_choice === "within" ? "within" : "now";
+    if (this.value.not_state !== undefined) {
+      const within = time.within ?? this.value.within ?? { hours: 12 };
+      this._emit(choice === "within" ? { within, for: undefined } : { within: undefined });
+      return;
+    }
     // Switching keeps the duration.
-    const duration = time[choice] ?? time[choice === "within" ? "now" : "within"];
+    const asDuration = (value: unknown) => (typeof value === "object" ? value : undefined);
+    const duration =
+      asDuration(time[choice]) ?? asDuration(time[choice === "within" ? "now" : "within"]);
     this._emit(
       choice === "within"
         ? { within: duration ?? { hours: 12 }, for: undefined }

@@ -1161,11 +1161,11 @@ class Engine(EngineQueries, EngineActions):
             if not watch.applies_to(self, card):
                 continue
             if (
-                old == watch.state
+                old in watch.states
                 and (cancel := watch.timers.pop(card.key, None)) is not None
             ):
                 cancel()
-            if new != watch.state:
+            if new not in watch.states:
                 continue
             variables = {
                 "platform": TRIGGER_NOTIFICATION_STATE,
@@ -1199,7 +1199,7 @@ class Engine(EngineQueries, EngineActions):
             # A dismissed card is gone at once: it still counts
             # unless a newer card took its place.
             if self.cards.get(card.key) in (None, card) and (
-                card.status == watch.state
+                card.status in watch.states
             ):
                 watch.action(variables, cause)
 

@@ -54,6 +54,7 @@ from .model import (
     ENTITIES_KINDS,
     TRIGGER_NOTIFICATION_STATE,
     entities_references,
+    notification_states,
 )
 from .scheduler import StepSchedule
 
@@ -90,9 +91,13 @@ class _Conditions:
         own: list[dict[str, Any]],
         checker: ConditionsChecker | None,
         untimed: ConditionsChecker | None = None,
+        step_id: str | None = None,
     ) -> None:
         self._engine = engine
         self._notification = notification
+        # The step the conditions are of: Any step of its own notification
+        # leaves it out.
+        self._step_id = step_id
         self._own = own
         self._checker = checker
         # The Home Assistant conditions that do not change with time.
@@ -116,7 +121,7 @@ class _Conditions:
         """Return whether every condition is true."""
         for condition in self._own:
             if not self._engine.check_own_condition(
-                condition, self._notification, variables
+                condition, self._notification, variables, own_step=self._step_id
             ):
                 return False
         if self._checker is not None:
@@ -132,7 +137,7 @@ class _Conditions:
         """
         for condition in self._own:
             if not self._engine.check_own_condition(
-                condition, self._notification, variables, at
+                condition, self._notification, variables, at, own_step=self._step_id
             ):
                 return False
         if self._untimed is not None:
@@ -151,6 +156,7 @@ async def _async_conditions(
     notification: NotificationRunner,
     configs: list[dict[str, Any]],
     name: str,
+    step_id: str | None = None,
 ) -> tuple[_Conditions, set[str], bool]:
     """Compile conditions; return them, their entities and if time matters."""
     own = [c for c in configs if str(c.get("condition", "")).startswith(f"{DOMAIN}.")]
@@ -182,7 +188,7 @@ async def _async_conditions(
         elif not timed:
             untimed = checker
     return (
-        _Conditions(engine, notification, own, checker, untimed),
+        _Conditions(engine, notification, own, checker, untimed, step_id),
         entities,
         timed,
     )
@@ -249,6 +255,7 @@ class StepRunner:
             self.notification,
             show_when.get("conditions", []),
             f"{self.name} conditions",
+            self.step_id,
         )
         self.referenced |= entities
         if start["type"] == "schedule":
@@ -436,7 +443,7 @@ class StepRunner:
         watch = StateWatch(
             notification=trigger["notification"],
             step=trigger.get("step"),
-            state=trigger["state"],
+            states=notification_states(trigger["state"]),
             for_=as_period(period),
             action=action,
         )

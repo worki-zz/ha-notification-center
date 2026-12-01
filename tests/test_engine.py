@@ -661,6 +661,85 @@ async def test_conditions_follow_notification_state(center: Center) -> None:
     assert center.state("sensor.nc_watcher") == "hidden"
 
 
+async def test_condition_is_not_any_of_states(center: Center) -> None:
+    """Is not with a list: true while no step is in any of the states."""
+    smoke = await center.add("Smoke", step())
+    await center.add(
+        "Watcher",
+        step(
+            activation={
+                "type": "triggers",
+                "triggers": [state_trigger("input_boolean.hot")],
+            },
+            conditions={
+                "activate_only_while_met": False,
+                "hide_while_not_met": True,
+                "conditions": [
+                    {
+                        "condition": "notification_center.notification_state",
+                        "notification": smoke,
+                        "not_state": ["active", "snoozed"],
+                    }
+                ],
+            },
+        ),
+    )
+    await center.set("input_boolean.hot", "on")
+    assert center.state("sensor.nc_watcher") == "active"
+
+    await center.call("trigger", "sensor.nc_smoke")
+    assert center.state("sensor.nc_watcher") == "hidden"
+
+    await center.call("snooze", "sensor.nc_smoke", duration={"hours": 1})
+    assert center.state("sensor.nc_watcher") == "hidden"
+
+    await center.call("clear", "sensor.nc_smoke")
+    assert center.state("sensor.nc_watcher") == "active"
+
+
+async def test_condition_is_not_any_step_leaves_out_own_step(
+    center: Center,
+) -> None:
+    """Any step of its own notification does not count the step itself."""
+    nid = await center.add(
+        "Bell",
+        step(
+            activation={
+                "type": "triggers",
+                "triggers": [state_trigger("input_boolean.ring")],
+            },
+        ),
+    )
+    item = next(i for i in center.manager.config["notifications"] if i["id"] == nid)
+    first = item["steps"][0]
+    await center.manager.async_update(
+        "notifications",
+        nid,
+        {
+            **item,
+            "steps": [
+                {
+                    **first,
+                    "conditions": {
+                        "activate_only_while_met": False,
+                        "hide_while_not_met": True,
+                        "conditions": [
+                            {
+                                "condition": "notification_center.notification_state",
+                                "notification": nid,
+                                "not_state": "active",
+                            }
+                        ],
+                    },
+                }
+            ],
+        },
+    )
+    await center.hass.async_block_till_done()
+    await center.set("input_boolean.ring", "on")
+    assert center.state("sensor.nc_bell") == "active"
+
+
 async def test_notification_state_trigger_dismissed_for(
     hass: HomeAssistant, center: Center, freezer: FrozenDateTimeFactory
 ) -> None:
