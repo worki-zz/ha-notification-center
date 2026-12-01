@@ -143,7 +143,8 @@ BUTTON_EFFECTS: Final = {
 BUTTON_STATES: Final = ("unchanged", "done", "dismiss", "snooze", "mute")
 # The snooze times a Snooze button can offer, in this order. The minutes and
 # hours count from now; the days come back on that day, at the time the card
-# first came (a scheduled step) or at General's "Tomorrow" time.
+# first came (a scheduled step) or at General's "Tomorrow" time; Weekend on
+# the next Saturday.
 SNOOZE_CHOICES: Final = (
     "15m",
     "30m",
@@ -155,6 +156,7 @@ SNOOZE_CHOICES: Final = (
     "tomorrow",
     "2d",
     "3d",
+    "weekend",
     "1w",
     "2w",
     "1mo",

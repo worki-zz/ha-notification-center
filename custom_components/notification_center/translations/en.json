@@ -65,17 +65,23 @@
           },
           "top_message": {
             "name": "Top message"
+          },
+          "upcoming": {
+            "name": "Upcoming"
+          },
+          "scheduled": {
+            "name": "Scheduled"
           }
         }
       },
       "dashboard_channel": {
         "name": "Dashboard channel",
         "state_attributes": {
-          "held_back": {
-            "name": "Held back"
+          "upcoming": {
+            "name": "Upcoming"
           },
-          "waiting": {
-            "name": "Waiting"
+          "scheduled": {
+            "name": "Scheduled"
           }
         }
       },

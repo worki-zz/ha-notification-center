@@ -558,8 +558,11 @@ class Engine(EngineQueries, EngineActions):
         Shown: the active cards the channel sends (the Dashboard: for at
         least one person); a device leaves out the muted cards and
         counts them as ``muted``.
-        ``upcoming``: the active cards it holds back (shown under Upcoming),
-        then the same by what they wait for: each mode they are ticked in
+        ``upcoming``: what comes later today, as the Overview's Upcoming:
+        the active cards it holds back, the cards snoozed until today and
+        the scheduled steps due today; ``scheduled``: the snoozed cards and
+        steps after today, as the Schedule. ``upcoming_waiting_for_*``: the
+        held back cards by what they wait for: each mode they are ticked in
         (a card ticked in two modes counts in both), the delay, the
         audience. ``off``: cards with no mode ticked, never shown.
         """
@@ -592,9 +595,11 @@ class Engine(EngineQueries, EngineActions):
                     for mode_id in settings.get("modes") or []:
                         if mode_id in by_mode:
                             by_mode[mode_id] += 1
+        later = self.later_counts(key)
         return {
             "state": shown,
-            "upcoming": upcoming,
+            "upcoming": upcoming + later["upcoming"],
+            "scheduled": later["scheduled"],
             **{
                 f"upcoming_waiting_for_{mode_id}_mode": count
                 for mode_id, count in by_mode.items()
@@ -983,7 +988,8 @@ class Engine(EngineQueries, EngineActions):
         Minutes and hours count from now. The days come back on that day, at
         the time the card first came for a scheduled step, otherwise at
         General's "Tomorrow" time, so an evening reminder does not return
-        at night.
+        at night. ``weekend`` comes back on the next Saturday (on a Saturday
+        or a Sunday, the one after).
         """
         now = dt_util.now()
         if choice.endswith("m") and not choice.endswith("mo"):
@@ -993,6 +999,8 @@ class Engine(EngineQueries, EngineActions):
         days = {"tomorrow": 1, "2d": 2, "3d": 3, "1w": 7, "2w": 14}
         if choice == "1mo":
             day = _add_month(now.date())
+        elif choice == "weekend":
+            day = now.date() + timedelta(days=(5 - now.weekday()) % 7 or 7)
         else:
             day = now.date() + timedelta(days=days.get(choice, 1))
         step = self._step_config(card.notification_id, card.step_id) or {}

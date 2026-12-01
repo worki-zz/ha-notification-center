@@ -15,6 +15,7 @@ from .cards import (
     as_period,
     to_iso,
 )
+from .channels import channel_settings
 from .const import (
     CLOSED_DISMISSED,
     CLOSED_DONE,
@@ -342,7 +343,49 @@ class EngineQueries:
             ),
             "top_notification": top["notification"] if top else None,
             "top_message": top["message"] if top else None,
+            **self.later_counts(),
         }
+
+    def later_counts(self: Engine, key: str | None = None) -> dict[str, int]:
+        """Return what comes later, as the Overview's Upcoming and Schedule.
+
+        ``upcoming``: the cards snoozed until a time today (or with no time)
+        and the scheduled steps due today; ``scheduled``: the same after
+        today. With a channel, only those the channel is on for in some home
+        mode. A step with an open card counts by that card, not as due.
+        """
+        end = dt_util.start_of_local_day() + timedelta(days=1)
+        today = later = 0
+
+        def on(notification: Mapping[str, Any], step: dict[str, Any] | None) -> bool:
+            if key is None:
+                return True
+            settings = channel_settings(self._category_of(notification), step, key)
+            return bool(settings and settings.get("modes"))
+
+        for notification in self._config["notifications"]:
+            if not notification.get("enabled", True):
+                continue
+            nid = notification["id"]
+            cards = self._visible_cards(nid)
+            for card in cards:
+                if card.status != STATE_SNOOZED or not on(
+                    notification, self._step_config(nid, card.step_id)
+                ):
+                    continue
+                if card.snoozed_until is not None and card.snoozed_until >= end:
+                    later += 1
+                else:
+                    today += 1
+            open_steps = {card.step_id for card in cards if card.is_open}
+            for step, due in self._due_steps(nid):
+                if step.step_id in open_steps or not on(notification, step.step):
+                    continue
+                if due >= end:
+                    later += 1
+                else:
+                    today += 1
+        return {"upcoming": today, "scheduled": later}
 
     def _card_state(self: Engine, card: Card) -> dict[str, Any]:
         data = card.as_dict()

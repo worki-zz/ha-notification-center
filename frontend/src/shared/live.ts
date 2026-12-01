@@ -46,6 +46,7 @@ export const SNOOZE_CHOICES: { key: string; text: string; label: string }[] = [
   { key: "tomorrow", text: "Tomorrow", label: "Tomorrow" },
   { key: "2d", text: "2 d", label: "2 days" },
   { key: "3d", text: "3 d", label: "3 days" },
+  { key: "weekend", text: "Weekend", label: "Weekend" },
   { key: "1w", text: "1 w", label: "1 week" },
   { key: "2w", text: "2 w", label: "2 weeks" },
   { key: "1mo", text: "1 mo", label: "1 month" },
