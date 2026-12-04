@@ -4,10 +4,12 @@
 
 ### Added
 
+- **Undo of Done or Dismiss before it was due**: a scheduled step closed early from the Schedule (its Done or Dismiss button) can be undone until the occurrence comes: the occurrence is back on the Schedule, and the step's last done is what it was before. The Notification details Status shows it as *Skipped* or *Done early* with an *Undo* button.
 - **Done when**: *When the activation is no longer true* also works with a State trigger that has a target state (`to` or `not_to`), a Numeric state trigger and a Template trigger of the Activation. The notification closes as done when the entity that fired leaves the target state or range (its attribute, when one is set) or the template is no longer true. Only the trigger that activated it last counts, and only the entity that fired; a time, event or other trigger never closes it. A missing value (unavailable, unknown) of a Numeric state keeps it, as with Notification entities.
 
 ### Fixed
 
+- **Schedule preview** of the editor: an occurrence skipped with Done or Dismiss on the Schedule is left out and named (*Dec 8 skipped*), as the Schedule leaves it out.
 - **Notification entities**: a notification that another trigger of the same step activated for an entity the notification does not list no longer closes after a restart.
 
 ## 0.8.6

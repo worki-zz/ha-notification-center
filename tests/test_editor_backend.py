@@ -216,6 +216,30 @@ async def test_schedule_preview_and_set_next(
         center.attrs("sensor.nc_filter")["next_due"]
     ) == _local("2026-11-20 10:00")
 
+    # An occurrence dismissed early is skipped, and said so.
+    await center.add(
+        "Bin",
+        {
+            "message": "Put it out",
+            "activation": {"type": "schedule", "schedule": weekly},
+        },
+    )
+    bin_ = center.manager.config["notifications"][1]
+    bin_ids = {"notification_id": bin_["id"], "step_id": bin_["steps"][0]["id"]}
+    center.engine.dismiss_early(bin_ids["notification_id"], bin_ids["step_id"])
+    result = await call("schedule/preview", schedule=weekly, **bin_ids)
+    assert dt_util.parse_datetime(result["result"]["skipped"]) == _local(
+        "2026-11-18 19:00"
+    )
+    assert [
+        dt_util.as_local(dt_util.parse_datetime(item)).strftime("%m-%d")  # type: ignore[arg-type]
+        for item in result["result"]["next"]
+    ] == ["11-25", "12-02", "12-09"]
+    result = await call("step/undo_early", **bin_ids)
+    assert result["success"], result
+    result = await call("schedule/preview", schedule=weekly, **bin_ids)
+    assert result["result"]["skipped"] is None
+
     bad = await call("schedule/preview", schedule={"type": "calendar"})
     assert not bad["success"]
 

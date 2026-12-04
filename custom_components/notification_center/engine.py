@@ -214,6 +214,11 @@ class Engine(EngineQueries, EngineActions):
         self.dismissed: dict[CardKey, Card] = {}
         # notification id -> step id -> state -> ISO time it was last reached
         self.history: dict[str, dict[str, dict[str, str]]] = {}
+        # notification id -> step id -> a scheduled step closed early (Done or
+        # Dismiss on the Schedule): the occurrence ("due"), how ("reason"),
+        # when ("closed_at") and the step's history before ("history"), so
+        # that Undo can put it back until the occurrence comes.
+        self.early: dict[str, dict[str, dict[str, Any]]] = {}
         self.runners: dict[str, NotificationRunner] = {}
         self._own_refreshing = False
         self._own_again = False
@@ -262,6 +267,10 @@ class Engine(EngineQueries, EngineActions):
         self.history = {
             str(nid): {str(sid): dict(states) for sid, states in steps.items()}
             for nid, steps in (stored.get("history") or {}).items()
+        }
+        self.early = {
+            str(nid): {str(sid): dict(record) for sid, record in steps.items()}
+            for nid, steps in (stored.get("early") or {}).items()
         }
         for item in stored.get("cards") or []:
             try:
@@ -823,8 +832,10 @@ class Engine(EngineQueries, EngineActions):
         if card is not None:
             # No state change in between: the new card follows at once.
             self.forget(card, notify=False)
-        # A new card: the one dismissed earlier today cannot come back.
+        # A new card: the one dismissed earlier today cannot come back, nor
+        # can a close before it was due be undone.
         self.dismissed.pop(key, None)
+        self.drop_early(step.notification.id, step.step_id)
         card = Card(
             notification_id=step.notification.id,
             step_id=step.step_id,
@@ -1044,6 +1055,14 @@ class Engine(EngineQueries, EngineActions):
         """Tell the listeners that a next due time changed."""
         self.issues.refresh()
         self._notify()
+
+    def drop_early(self, notification_id: str, step_id: str) -> None:
+        """Forget that a step was closed early: it cannot be undone any more."""
+        steps = self.early.get(notification_id)
+        if steps is None or steps.pop(step_id, None) is None:
+            return
+        if not steps:
+            del self.early[notification_id]
 
     def last_reached(
         self, notification_id: str, step_id: str | None, state: str
@@ -1426,6 +1445,12 @@ class Engine(EngineQueries, EngineActions):
         for key, card in list(self.dismissed.items()):
             if card.closed_at is None or card.closed_at < start:
                 del self.dismissed[key]
+        now = dt_util.utcnow()
+        for nid, steps in list(self.early.items()):
+            for sid, record in list(steps.items()):
+                due = parse_iso(record.get("due"))
+                if due is None or due <= now:
+                    self.drop_early(nid, sid)
 
     # -- Storage ------------------------------------------------------------
 
@@ -1437,4 +1462,5 @@ class Engine(EngineQueries, EngineActions):
             "cards": [card.as_dict() for card in self.cards.values()],
             "dismissed": [card.as_dict() for card in self.dismissed.values()],
             "history": self.history,
+            "early": self.early,
         }
