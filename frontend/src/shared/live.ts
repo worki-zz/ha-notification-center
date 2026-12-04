@@ -270,10 +270,19 @@ export function mergeButton(
 
 /** The buttons a card shows, in their fixed order. */
 export function liveButtons(live: LiveCard): LiveButton[] {
+  return stepButtons(live.category, live.step, new Date());
+}
+
+/** The switched on buttons of a step (not the Tap), in their fixed order. */
+export function stepButtons(
+  category: Category | undefined,
+  step: Pick<Step, "buttons"> | undefined,
+  now: Date,
+): LiveButton[] {
   const result: LiveButton[] = [];
-  for (const button of effectiveButtons(live.category, live.step)) {
+  for (const button of effectiveButtons(category, step)) {
     if (!button.enabled || button.type === "tap") continue;
-    const ask = button.type === "snooze" && snoozeChoices(button, new Date()).length > 1;
+    const ask = button.type === "snooze" && snoozeChoices(button, now).length > 1;
     const defaults = DEFAULTS[button.type] ?? DEFAULTS.custom;
     result.push({
       button,
@@ -554,21 +563,53 @@ export function navigate(path: string, replace = false): void {
   window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace } }));
 }
 
-/** The buttons of a scheduled step that is not due yet. */
-export type EarlyButton = "done_early" | "dismiss_early";
+/**
+ * The buttons of a scheduled step not due yet: the ones its notification
+ * would show, but Mute (nothing sounds yet). A Snooze offers its times
+ * counted from when the step is due.
+ */
+export function earlyButtons(
+  category: Category | undefined,
+  step: Pick<Step, "buttons"> | undefined,
+  due: Date,
+): LiveButton[] {
+  return stepButtons(category, step, due).filter((button) => button.button.type !== "mute");
+}
 
-/** Close a scheduled step before it is due: done, or dismissed (the occurrence is skipped). */
-export async function closeEarly(
+/**
+ * Press a button of a scheduled step before it is due: Done and Dismiss
+ * close it early, Snooze moves it (from its due time), a custom button runs
+ * its actions; then the button's navigation, as on its notification.
+ */
+export async function pressEarly(
   hass: HomeAssistant,
+  element: HTMLElement,
   notificationId: string,
   stepId: string,
-  key: EarlyButton,
+  button: Button,
+  choice?: string,
 ): Promise<void> {
   await hass.callWS({
-    type: `${DOMAIN}/step/${key}`,
+    type: `${DOMAIN}/step/press_early`,
     notification_id: notificationId,
     step_id: stepId,
+    button_id: button.id,
+    ...(choice ? { choice } : {}),
   });
+  const navigation = button.navigation;
+  if (navigation?.type === "more_info" && navigation.entity_id) {
+    element.dispatchEvent(
+      new CustomEvent("hass-more-info", {
+        detail: { entityId: navigation.entity_id },
+        bubbles: true,
+        composed: true,
+      }),
+    );
+  } else if (navigation?.type === "navigate" && navigation.path) {
+    navigate(navigation.path);
+  } else if (navigation?.type === "details") {
+    openDetails(element, { notification: notificationId, step: stepId });
+  }
 }
 
 export function errorText(err: unknown): string {

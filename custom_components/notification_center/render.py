@@ -88,6 +88,7 @@ def entity_placeholders(hass: HomeAssistant, entity_id: str | None) -> dict[str,
     device = dr.async_get(hass).async_get(entry.device_id) if entry.device_id else None
     if device is not None:
         values["Device"] = device.name_by_user or device.name or entity_name
+        values["Entity"] = strip_device_name(entity_name, values["Device"])
     area_id = entry.area_id or (device.area_id if device is not None else None)
     area = ar.async_get(hass).async_get_area(area_id) if area_id else None
     if area is not None:
@@ -98,6 +99,25 @@ def entity_placeholders(hass: HomeAssistant, entity_id: str | None) -> dict[str,
         if floor is not None:
             values["Floor"] = floor.name
     return values
+
+
+def strip_device_name(name: str, device_name: str | None) -> str:
+    """Return an entity's name without its device's name in front.
+
+    As Home Assistant's own pages show it (``stripPrefixFromEntityName``):
+    "Kitchen sensor Temperature" of the device "Kitchen sensor" is
+    "Temperature". A name that is only the device's name stays.
+    """
+    if not device_name:
+        return name
+    prefix = device_name.lower()
+    if not name.lower().startswith(prefix):
+        return name
+    rest = name[len(prefix) :]
+    stripped = rest.lstrip(" :-")
+    if not stripped or stripped == rest:
+        return name
+    return stripped[0].upper() + stripped[1:]
 
 
 def replace_placeholders(text: str, values: Mapping[str, str]) -> str:

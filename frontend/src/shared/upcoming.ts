@@ -8,14 +8,12 @@ import { repeat } from "lit/directives/repeat.js";
 
 import { effectiveChannel, modeColumns, sleepersOf } from "./channels";
 import { CHANNEL_DASHBOARD, colorCss, type AudienceEntry, type AudienceState } from "./config";
-import { openDetails } from "./details";
 import { cssColor, formatWhen } from "./format";
 import {
   audienceOf,
   cardKey,
   categoryOf,
-  closeEarly,
-  type EarlyButton,
+  earlyButtons,
   inAudience,
   liveCards,
   onDashboard,
@@ -24,20 +22,13 @@ import {
   type LiveCard,
 } from "./live";
 import "./live-card";
-import { type NotificationViewData } from "./notification-view";
-import "./notification-view";
+import { type Upcoming } from "./scheduled-card";
+import "./scheduled-card";
 import type { StoreData } from "./store";
 import { isTemplate, replacePlaceholders } from "./text";
 import type { HomeAssistant } from "./types";
 
-/** A scheduled step still to come. */
-export interface Upcoming {
-  key: string;
-  notificationId: string;
-  stepId: string;
-  due: Date;
-  view: NotificationViewData;
-}
+export type { Upcoming };
 
 /** Which notifications: the categories (empty: all), and everyone's. */
 export interface UpcomingFilter {
@@ -109,11 +100,8 @@ export function scheduledSteps(
           icon: notification.icon || category?.icon || "mdi:calendar-clock",
           color: cssColor(colorCss(config, notification.color ?? category?.color)),
           muted: true,
-          buttons: [
-            { key: "done_early", label: "Done", icon: "mdi:check" },
-            { key: "dismiss_early", label: "Dismiss", icon: "mdi:close" },
-          ],
         },
+        buttons: earlyButtons(category, step, due),
       });
     }
   }
@@ -197,30 +185,12 @@ export function scheduleLater(
   ].sort((a, b) => a.at - b.at);
 }
 
-/** Close a scheduled step before it is due (its Done or Dismiss button). */
-export function closeEarlyOf(hass: HomeAssistant, item: Upcoming, key: EarlyButton): Promise<void> {
-  return closeEarly(hass, item.notificationId, item.stepId, key);
-}
-
-/** Render scheduled steps, each with its Done and Dismiss buttons. */
-export function renderScheduled(
-  hass: HomeAssistant,
-  items: Upcoming[],
-  onButton: (item: Upcoming, key: EarlyButton) => void,
-) {
+/** Render scheduled steps, each with the buttons it offers before it is due. */
+export function renderScheduled(hass: HomeAssistant, items: Upcoming[]) {
   return repeat(
     items,
     (item) => item.key,
-    (item) => html`
-      <notification-center-view
-        class="upcoming"
-        .hass=${hass}
-        .view=${{ ...item.view, iconTap: true }}
-        @nc-icon=${(ev: Event) =>
-          openDetails(ev.currentTarget as HTMLElement, { notification: item.notificationId, step: item.stepId })}
-        @nc-button=${(ev: CustomEvent<{ key: EarlyButton }>) => onButton(item, ev.detail.key)}
-      ></notification-center-view>
-    `,
+    (item) => html`<notification-center-scheduled .hass=${hass} .item=${item}></notification-center-scheduled>`,
   );
 }
 
@@ -233,7 +203,6 @@ export function renderUpcoming(
   store: StoreData,
   entries: UpcomingEntry[],
   now: number,
-  onButton: (item: Upcoming, key: EarlyButton) => void,
   whenOf: (at: Date) => string = (at) => formatWhen(hass, at, now),
 ) {
   return repeat(
@@ -242,7 +211,7 @@ export function renderUpcoming(
     (entry) => {
       if (!entry.live) {
         const item = entry.item!;
-        return renderScheduled(hass, [{ ...item, view: { ...item.view, when: whenOf(item.due) } }], onButton);
+        return renderScheduled(hass, [{ ...item, view: { ...item.view, when: whenOf(item.due) } }]);
       }
       const live = entry.live;
       const until = live.card.snoozed_until;

@@ -131,6 +131,7 @@ def async_register(hass: HomeAssistant) -> None:
         ws_card_press,
         ws_step_done_early,
         ws_step_dismiss_early,
+        ws_step_press_early,
         ws_card_undo,
         ws_step_undo_early,
         ws_schedule_preview,
@@ -733,6 +734,42 @@ def ws_step_dismiss_early(
     try:
         engine.dismiss_early(
             msg["notification_id"], msg["step_id"], connection.context(msg)
+        )
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], ERR_INVALID, str(err))
+        return
+    connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/step/press_early",
+        vol.Required("notification_id"): str,
+        vol.Required("step_id"): str,
+        vol.Required("button_id"): str,
+        vol.Optional("choice"): str,
+    }
+)
+@websocket_api.async_response
+async def ws_step_press_early(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Press a button of a scheduled step before it is due (any user)."""
+    engine = async_get_engine(hass)
+    if engine is None:
+        connection.send_error(
+            msg["id"], "not_loaded", "Notification Center is not loaded"
+        )
+        return
+    try:
+        await engine.async_press_early(
+            msg["notification_id"],
+            msg["step_id"],
+            msg["button_id"],
+            msg.get("choice"),
+            connection.context(msg),
         )
     except HomeAssistantError as err:
         connection.send_error(msg["id"], ERR_INVALID, str(err))

@@ -292,3 +292,27 @@ def _next_at(at: time, now: datetime) -> datetime:
 def _next_day(last: datetime, at: time | None) -> datetime:
     local = dt_util.as_local(last)
     return _local(local.date() + timedelta(days=1), at or local.time())
+
+
+def snooze_time(base: datetime, choice: str, at: time) -> datetime:
+    """Return when one of the Snooze button's times ends, counted from a time.
+
+    Minutes and hours count from ``base``; the days come back on that day
+    at ``at``; ``weekend`` on the Saturday after ``base`` (on a Saturday or
+    a Sunday, the one after).
+    """
+    base = dt_util.as_local(base)
+    if choice.endswith("m") and not choice.endswith("mo"):
+        return dt_util.as_utc(base + timedelta(minutes=int(choice[:-1])))
+    if choice.endswith("h"):
+        return dt_util.as_utc(base + timedelta(hours=int(choice[:-1])))
+    days = {"tomorrow": 1, "2d": 2, "3d": 3, "1w": 7, "2w": 14}
+    if choice == "1mo":
+        day = _add_months(base.date(), 1)
+    elif choice == "weekend":
+        day = base.date() + timedelta(days=(5 - base.weekday()) % 7 or 7)
+    else:
+        day = base.date() + timedelta(days=days.get(choice, 1))
+    return dt_util.as_utc(
+        datetime.combine(day, at, tzinfo=dt_util.get_default_time_zone())
+    )

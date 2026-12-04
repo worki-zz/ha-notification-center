@@ -35,6 +35,9 @@ if TYPE_CHECKING:
 HISTORY_SCHEDULED: Final = "scheduled"
 # The occurrence of a calendar step that was done early, so it is skipped.
 HISTORY_SKIPPED: Final = "skipped"
+# An occurrence snoozed before it was due: when it was due, and when it comes.
+HISTORY_POSTPONED: Final = "postponed"
+HISTORY_POSTPONED_UNTIL: Final = "postponed_until"
 # An after-last-done step that keeps expiring is tried at most this many
 # days back when Home Assistant starts.
 _MAX_CATCH_UP: Final = 400
@@ -50,6 +53,9 @@ class StepSchedule:
         self.hass = step.hass
         self.config = schedule
         self.next: datetime | None = None
+        # The occurrence the timer opens: ``next``, or the one it was
+        # snoozed from.
+        self._occurrence: datetime | None = None
         self._timer: CALLBACK_TYPE | None = None
         self._unsub_every: CALLBACK_TYPE | None = None
 
@@ -86,6 +92,46 @@ class StepSchedule:
         return self.engine.last_reached(
             self.step.notification.id, self.step.step_id, CLOSED_DONE
         )
+
+    @property
+    def occurrence(self) -> datetime | None:
+        """Return the occurrence the timer opens (``next`` unless snoozed)."""
+        return self._occurrence
+
+    def end_postponed(self) -> None:
+        """Forget a snooze before it was due: the occurrence was closed early."""
+        if (pending := self.postponed()) is not None:
+            self._record(pending[0])
+
+    def postponed(self) -> tuple[datetime, datetime] | None:
+        """Return the occurrence snoozed before it was due, and when it comes.
+
+        None once it has come (it was recorded as due) or without one.
+        """
+        nid, sid = self.step.notification.id, self.step.step_id
+        due = self.engine.last_reached(nid, sid, HISTORY_POSTPONED)
+        until = self.engine.last_reached(nid, sid, HISTORY_POSTPONED_UNTIL)
+        if due is None or until is None:
+            return None
+        last = self._last_due()
+        if last is not None and last >= due:
+            return None
+        return due, until
+
+    @callback
+    def postpone(self, until: datetime) -> None:
+        """Snooze the next occurrence before it is due: it comes at ``until``.
+
+        Snoozed again, it keeps the occurrence it was first due at.
+        """
+        pending = self.postponed()
+        due = pending[0] if pending is not None else self.next
+        if due is None:
+            return
+        nid, sid = self.step.notification.id, self.step.step_id
+        self.engine.record(nid, sid, HISTORY_POSTPONED, due)
+        self.engine.record(nid, sid, HISTORY_POSTPONED_UNTIL, until)
+        self.reschedule()
 
     @callback
     def async_start(self) -> None:
@@ -130,6 +176,7 @@ class StepSchedule:
             self._timer()
             self._timer = None
         self.next = None
+        self._occurrence = None
 
     def due_after(self, now: datetime) -> datetime | None:
         """Return when the step is next due after a time."""
@@ -153,7 +200,10 @@ class StepSchedule:
 
     def _plan(self) -> None:
         now = dt_util.utcnow()
-        self.next = self.due_after(now)
+        if (pending := self.postponed()) is not None:
+            self._occurrence, self.next = pending
+        else:
+            self.next = self._occurrence = self.due_after(now)
         if self.next is None:
             return
         self._timer = async_track_point_in_utc_time(self.hass, self._fire, self.next)
@@ -161,10 +211,10 @@ class StepSchedule:
     @callback
     def _fire(self, _now: datetime) -> None:
         self._timer = None
-        due = self.next
-        self.next = None
-        if due is not None:
-            self._due(due)
+        due, at = self._occurrence, self.next
+        self.next = self._occurrence = None
+        if due is not None and at is not None:
+            self._due(due, at=at)
         self._plan()
         self.engine.schedule_changed()
 
@@ -174,6 +224,12 @@ class StepSchedule:
         if n == 0:
             return
         now = dt_util.utcnow()
+        if (pending := self.postponed()) is not None:
+            # Snoozed before it was due: it comes at its time, or now if
+            # that passed while stopped.
+            if pending[1] <= now:
+                self._due(pending[0], at=pending[1])
+            return
         last = self._last_due()
         if self.is_calendar:
             # A new step only catches up today's occurrence.
@@ -241,7 +297,10 @@ class StepSchedule:
             self.step.notification.id, self.step.step_id, HISTORY_SCHEDULED, due
         )
 
-    def _due(self, due: datetime, check: bool = True) -> None:
+    def _due(
+        self, due: datetime, check: bool = True, at: datetime | None = None
+    ) -> None:
+        """Open the card of an occurrence; ``at``: when it comes, if later."""
         trigger = {"platform": "schedule", "due": due.isoformat()}
         self._record(due)
         if check and self.step.skips_occurrence(trigger):
@@ -256,5 +315,5 @@ class StepSchedule:
             None,
             trigger,
             SOURCE_SCHEDULE,
-            since=due,
+            since=at or due,
         )

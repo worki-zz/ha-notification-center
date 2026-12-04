@@ -24,13 +24,13 @@ import {
 } from "./details";
 import { cssColor } from "./format";
 import {
-  closeEarly,
   effectiveButtons,
   errorText,
   liveButtons,
   pressButton,
   snoozeChoices,
-  type EarlyButton,
+  earlyButtons,
+  pressEarly,
   type LiveButton,
 } from "./live";
 import { liveView } from "./live-card";
@@ -326,14 +326,20 @@ export class NcDetailsDialog extends LitElement {
             </ha-button>`
           : nothing}
       </div>
-      ${open ? this._renderControls(data) : data.status === "upcoming" ? this._renderEarly(data) : nothing}`;
+      ${open ? this._renderControls(data) : data.status === "upcoming" && data.due ? this._renderEarly(data, data.due) : nothing}`;
   }
 
   // The card's buttons in the order of the editor (as on the push), then Snooze.
-  private _renderControls(data: DetailsData) {
+  private _renderControls(
+    data: DetailsData,
+    all: LiveButton[] = liveButtons(data.live),
+    press: (button: LiveButton, choice?: string) => void = (button, choice) =>
+      this._press(data, button, choice),
+    at: Date = new Date(),
+  ) {
     const live = data.live;
     const order = effectiveButtons(live.category, live.step).map((button) => button.id);
-    const shown = liveButtons(live).sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
+    const shown = [...all].sort((a, b) => order.indexOf(a.key) - order.indexOf(b.key));
     // Snooze with one time is a button of the group; with several, a row of
     // plain buttons under it, one for each time.
     const buttons = shown.filter((button) => !button.ask);
@@ -352,56 +358,51 @@ export class NcDetailsDialog extends LitElement {
               (button) => html`<ha-control-button
                 .label=${button.label}
                 title=${button.label}
-                @click=${() => this._press(data, button)}
+                @click=${() => press(button)}
               >
                 <ha-icon .icon=${button.icon}></ha-icon>
               </ha-control-button>`,
             )}
           </ha-control-button-group>`
         : nothing}
-      ${snooze ? this._renderSnooze(data, snooze) : nothing}
+      ${snooze ? this._renderSnooze(snooze, press, at) : nothing}
     </div>`;
   }
 
   // Snooze with several times: side by side plain buttons, one for each
-  // time, centred, like the text buttons of the notification.
-  private _renderSnooze(data: DetailsData, snooze: LiveButton) {
+  // time, centred, each as wide as its icon and text.
+  private _renderSnooze(
+    snooze: LiveButton,
+    press: (button: LiveButton, choice?: string) => void,
+    at: Date,
+  ) {
     return html`<div class="snooze">
-      ${snoozeChoices(snooze.button, new Date()).map(
+      ${snoozeChoices(snooze.button, at).map(
         (choice) => html`<ha-control-button
           class="plain"
           .label=${`${snooze.label} ${choice.label.toLowerCase()}`}
           title=${`${snooze.label} ${choice.label.toLowerCase()}`}
-          @click=${() => this._press(data, snooze, choice.key)}
+          @click=${() => press(snooze, choice.key)}
         >
-          <span>${choice.label}</span>
+          <span class="choice"><ha-icon .icon=${snooze.icon}></ha-icon>${choice.label}</span>
         </ha-control-button>`,
       )}
     </div>`;
   }
 
-  // A scheduled step not due yet: Done and Dismiss (early), as on Upcoming.
-  private _renderEarly(data: DetailsData) {
-    const early: { key: EarlyButton; label: string; icon: string }[] = [
-      { key: "done_early", label: "Done", icon: "mdi:check" },
-      { key: "dismiss_early", label: "Dismiss", icon: "mdi:close" },
-    ];
-    return html`<div class="controls">
-      <ha-control-button-group class="buttons">
-        ${early.map(
-          (button) => html`<ha-control-button
-            .label=${button.label}
-            title=${button.label}
-            @click=${() =>
-              void this._run(() =>
-                closeEarly(this.hass!, data.notification.id, data.target.stepId, button.key),
-              )}
-          >
-            <ha-icon .icon=${button.icon}></ha-icon>
-          </ha-control-button>`,
-        )}
-      </ha-control-button-group>
-    </div>`;
+  // A scheduled step not due yet: the buttons it offers then, as on
+  // Upcoming (no Mute; the Snooze times count from when it is due).
+  private _renderEarly(data: DetailsData, due: Date) {
+    const early = earlyButtons(data.live.category, data.live.step, due);
+    return this._renderControls(
+      data,
+      early,
+      (button, choice) =>
+        void this._run(() =>
+          pressEarly(this.hass!, this, data.notification.id, data.target.stepId, button.button, choice),
+        ),
+      due,
+    );
   }
 
   private _press(data: DetailsData, button: LiveButton, choice?: string): void {
@@ -602,12 +603,20 @@ export class NcDetailsDialog extends LitElement {
       gap: 8px;
     }
     .snooze ha-control-button {
+      width: auto;
       height: 40px;
       min-width: 52px;
       --control-button-padding: 0 12px;
       --control-button-border-radius: var(--ha-border-radius-lg, 12px);
       --control-button-background-opacity: 0;
       font-size: var(--ha-font-size-m, 14px);
+    }
+    .snooze .choice {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      --mdc-icon-size: 18px;
     }
     .snooze ha-control-button:hover {
       --control-button-background-opacity: 0.2;
