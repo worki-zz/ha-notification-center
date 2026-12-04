@@ -24,7 +24,6 @@ from .cards import (
     PHASE_SNOOZED,
     Card,
     Overrides,
-    parse_iso,
     to_iso,
 )
 from .const import (
@@ -710,9 +709,8 @@ class EngineActions:
         skipped are put back, and the closed card goes. Possible until the
         occurrence comes.
         """
-        record = self.early.get(notification_id, {}).get(step_id)
-        due = parse_iso(record.get("due")) if record else None
-        if record is None or due is None or due <= dt_util.utcnow():
+        record = self.early_record(notification_id, step_id)
+        if record is None:
             raise ServiceValidationError("There is nothing to undo")
         self.drop_early(notification_id, step_id)
         states = self.history.setdefault(notification_id, {}).setdefault(step_id, {})
@@ -726,6 +724,7 @@ class EngineActions:
             if (
                 card is not None
                 and not card.is_open
+                and record.get("closed_at") is not None
                 and to_iso(card.closed_at) == record.get("closed_at")
             ):
                 self.forget(card, notify=False)

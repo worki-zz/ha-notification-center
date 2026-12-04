@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.8.9
+
+### Fixed
+
+- **Undo of a skip**: an occurrence skipped before 0.8.7 (Done or Dismiss on the Schedule) shows in the Notification details Status as *Skipped* and can be undone too.
+- **Schedule preview** of the editor: the skipped occurrence comes first, in its place (*~~Dec 8~~ skipped · Next: Tue, Dec 22, 7:00 PM · then ...*), with an *Undo skip* button.
+
 ## 0.8.8
 
 ### Added

@@ -100,6 +100,7 @@ from .modes import ConditionTracker, ModeTracker
 from .render import TextTracker, render_text
 from .runner import NotificationRunner, StepRunner
 from .schedule import snooze_time, step_expiry
+from .scheduler import HISTORY_SKIPPED
 from .store import RUNTIME_KEY, ConfigManager
 
 if TYPE_CHECKING:
@@ -1040,6 +1041,27 @@ class Engine(EngineQueries, EngineActions):
             return
         if not steps:
             del self.early[notification_id]
+
+    def early_record(self, notification_id: str, step_id: str) -> dict[str, Any] | None:
+        """Return how a step was closed early, while Undo can put it back.
+
+        An occurrence skipped before these records were kept has only its
+        skipped time: Undo then only takes the skip back.
+        """
+        now = dt_util.utcnow()
+        record = self.early.get(notification_id, {}).get(step_id)
+        if record is not None:
+            due = parse_iso(record.get("due"))
+            return record if due is not None and due > now else None
+        skipped = self.last_reached(notification_id, step_id, HISTORY_SKIPPED)
+        if skipped is None or skipped <= now:
+            return None
+        return {
+            "due": skipped.isoformat(),
+            "reason": CLOSED_DISMISSED,
+            "closed_at": None,
+            "history": {HISTORY_SKIPPED: None},
+        }
 
     def last_reached(
         self, notification_id: str, step_id: str | None, state: str

@@ -990,6 +990,19 @@ async def test_undo_early(
         "2026-11-18 Wed 19:00"
     )
 
+    # A skip from before these records: only the skip is taken back.
+    engine.dismiss_early(waste, step_id)
+    await hass.async_block_till_done()
+    engine.early.clear()
+    early = engine.snapshot()["notifications"][waste]["early"]
+    assert _fmt(early[step_id]["due"]) == "2026-11-18 Wed 19:00"
+    engine.undo_early(waste, step_id)
+    await hass.async_block_till_done()
+    assert "skipped" not in engine.history[waste][step_id]
+    assert _fmt(center.attrs("sensor.nc_mixed_waste")["next_due"]) == (
+        "2026-11-18 Wed 19:00"
+    )
+
     # Kept over a restart, and gone once the occurrence has come.
     engine.dismiss_early(waste, step_id)
     await hass.async_block_till_done()
