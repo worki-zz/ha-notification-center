@@ -24,6 +24,8 @@ from .cards import (
     PHASE_SNOOZED,
     Card,
     Overrides,
+    parse_iso,
+    to_iso,
 )
 from .const import (
     CLOSED_DISMISSED,
@@ -508,6 +510,15 @@ class EngineActions:
             raise ServiceValidationError(
                 "Only a notification done or dismissed today can come back"
             )
+        record = self.early.get(notification_id, {}).get(step_id)
+        if (
+            card.active_since is None
+            and record is not None
+            and to_iso(card.closed_at) == record.get("closed_at")
+        ):
+            # Closed before it was due: the occurrence comes back instead.
+            self.undo_early(notification_id, step_id, context)
+            return card
         if card.active_since is None:
             raise ServiceValidationError("The notification was never active")
         now = dt_util.utcnow()
@@ -554,8 +565,15 @@ class EngineActions:
             raise ServiceValidationError("The step has an open notification")
         schedule = step.schedule
         skip = schedule.is_calendar or reason == CLOSED_DISMISSED
-        if skip and schedule.next is not None:
-            self._record(notification_id, step_id, HISTORY_SKIPPED, schedule.next)
+        due = schedule.next
+        # The step's history before, so that Undo can put it back.
+        states = self.history.get(notification_id, {}).get(step_id, {})
+        before = {
+            state: states.get(state)
+            for state in (HISTORY_SKIPPED, CLOSED_DONE, CLOSED_DISMISSED)
+        }
+        if skip and due is not None:
+            self._record(notification_id, step_id, HISTORY_SKIPPED, due)
         # A closed card, as if it had been closed on the card: the Activity
         # log tells who did it, and a done one shows as done today.
         now = dt_util.utcnow()
@@ -586,5 +604,53 @@ class EngineActions:
             closed_by=self.person_of(context),
             closed_source=SOURCE_BUTTON,
         )
+        if due is not None:
+            self.early.setdefault(notification_id, {})[step_id] = {
+                "due": dt_util.as_utc(due).isoformat(),
+                "reason": reason,
+                "closed_at": now.isoformat(),
+                "history": before,
+            }
+            self._save()
         if skip:
             schedule.reschedule()
+        elif due is not None:
+            self._notify()
+
+    @callback
+    def undo_early(
+        self: Engine, notification_id: str, step_id: str, context: Context | None = None
+    ) -> None:
+        """Undo Done or Dismiss of a scheduled step before it was due.
+
+        The occurrence comes back to the Schedule, the step's last done and
+        skipped are put back, and the closed card goes. Possible until the
+        occurrence comes.
+        """
+        record = self.early.get(notification_id, {}).get(step_id)
+        due = parse_iso(record.get("due")) if record else None
+        if record is None or due is None or due <= dt_util.utcnow():
+            raise ServiceValidationError("There is nothing to undo")
+        self.drop_early(notification_id, step_id)
+        states = self.history.setdefault(notification_id, {}).setdefault(step_id, {})
+        for state, value in (record.get("history") or {}).items():
+            if value is None:
+                states.pop(state, None)
+            else:
+                states[state] = value
+        key = (notification_id, step_id, "")
+        for card in (self.cards.get(key), self.dismissed.get(key)):
+            if (
+                card is not None
+                and not card.is_open
+                and to_iso(card.closed_at) == record.get("closed_at")
+            ):
+                self.forget(card, notify=False)
+        self._save()
+        runner = self.runners.get(notification_id)
+        step = runner.steps.get(step_id) if runner else None
+        self._refresh_own_conditions()
+        if step is not None and step.schedule is not None:
+            step.schedule.reschedule()
+        else:
+            self._notify()
