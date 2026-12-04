@@ -26,6 +26,8 @@ export interface StatusContext {
   moreInfo: (entityId: string) => void;
   // A step's own text ready to show (templates rendered, no placeholders).
   text: (text: string | undefined) => string;
+  // Undo Done or Dismiss of a scheduled step before it was due.
+  undoEarly: (stepId: string) => void;
 }
 
 type Tone = "sends" | "waits" | "off";
@@ -220,6 +222,18 @@ function renderStatusBlock(ctx: StatusContext) {
   const history = store.state?.notifications[data.notification.id]?.history ?? {};
   const lastDone = history[data.target.stepId]?.done;
   if (lastDone) rows.push(row("mdi:history", "Last done", formatWhen(hass, new Date(lastDone), now)));
+  // An occurrence closed early from the Schedule, until it comes: Undo.
+  const early = store.state?.notifications[data.notification.id]?.early?.[data.target.stepId];
+  if (early && new Date(early.due).getTime() > now) {
+    const when = formatWhen(hass, new Date(early.due), now);
+    const done = early.reason === "done";
+    rows.push(html`<ha-list-item-base>
+      <ha-icon slot="start" class="row-icon" .icon=${done ? "mdi:calendar-check" : "mdi:calendar-remove"}></ha-icon>
+      <span slot="headline">${done ? "Done early" : "Skipped"}</span>
+      <span slot="supporting-text">${done ? `Before ${when}` : when}</span>
+      <ha-button slot="end" appearance="plain" @click=${() => ctx.undoEarly(data.target.stepId)}>Undo</ha-button>
+    </ha-list-item-base>`);
+  }
   return block("", rows);
 }
 

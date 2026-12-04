@@ -122,6 +122,14 @@ async def test_undo_refused(hass: HomeAssistant, center: Center) -> None:
     nid, sid = _ids(center, "Waste")
     center.engine.done_early(nid, sid)
     await hass.async_block_till_done()
+    # Done before it was due: Undo puts the occurrence back instead.
+    center.engine.undo(nid, sid, None)
+    await hass.async_block_till_done()
+    assert center.engine.cards_of(nid) == []
+    center.engine.done_early(nid, sid)
+    await hass.async_block_till_done()
+    # Once that can no longer be undone, the card was never active.
+    center.engine.drop_early(nid, sid)
     with pytest.raises(ServiceValidationError, match="never active"):
         center.engine.undo(nid, sid, None)
 

@@ -422,6 +422,16 @@ export class NcDetailsDialog extends LitElement {
     });
   }
 
+  private _undoEarly(data: DetailsData, stepId: string): void {
+    void this._run(async () => {
+      await this.hass!.callWS({
+        type: `${DOMAIN}/step/undo_early`,
+        notification_id: data.notification.id,
+        step_id: stepId,
+      });
+    });
+  }
+
   private _renderStatus(data: DetailsData) {
     return html`<div class="summary">
         ${this._icon(data, false)}
@@ -439,6 +449,7 @@ export class NcDetailsDialog extends LitElement {
           select: (target) => (this._target = target),
           moreInfo: (entityId) => this._moreInfo(entityId),
           text: (text) => this._text(text),
+          undoEarly: (stepId) => this._undoEarly(data, stepId),
         })}
       </div>`;
   }

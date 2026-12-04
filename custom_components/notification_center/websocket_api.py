@@ -41,6 +41,7 @@ from .schedule import (
     calendar_after,
     every,
 )
+from .scheduler import HISTORY_SKIPPED
 from .store import ConfigManager, async_people_view
 
 if TYPE_CHECKING:
@@ -132,6 +133,7 @@ def async_register(hass: HomeAssistant) -> None:
         ws_step_dismiss_early,
         ws_step_press_early,
         ws_card_undo,
+        ws_step_undo_early,
         ws_schedule_preview,
         ws_step_set_next,
         ws_text_preview,
@@ -809,6 +811,36 @@ def ws_card_undo(
     connection.send_result(msg["id"])
 
 
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/step/undo_early",
+        vol.Required("notification_id"): str,
+        vol.Required("step_id"): str,
+    }
+)
+@callback
+def ws_step_undo_early(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Undo Done or Dismiss of a scheduled step before it was due (any user)."""
+    engine = async_get_engine(hass)
+    if engine is None:
+        connection.send_error(
+            msg["id"], "not_loaded", "Notification Center is not loaded"
+        )
+        return
+    try:
+        engine.undo_early(
+            msg["notification_id"], msg["step_id"], connection.context(msg)
+        )
+    except HomeAssistantError as err:
+        connection.send_error(msg["id"], ERR_INVALID, str(err))
+        return
+    connection.send_result(msg["id"])
+
+
 _PREVIEW_COUNT: Final = 3
 
 
@@ -842,28 +874,44 @@ def ws_schedule_preview(
     n = every(hass, schedule)
     times: list[str] = []
     last_done = None
+    skipped = None
+    engine = async_get_engine(hass)
+    if engine is not None and "notification_id" in msg and "step_id" in msg:
+        # An occurrence closed early (Done or Dismiss on the Schedule) is
+        # skipped, as the Schedule skips it.
+        skipped = engine.last_reached(
+            msg["notification_id"], msg["step_id"], HISTORY_SKIPPED
+        )
+        if skipped is not None and skipped <= now:
+            skipped = None
+    shown_skip = None
     if n > 0 and schedule["type"] == SCHEDULE_CALENDAR:
         after = now
-        for _ in range(msg["count"]):
+        while len(times) < msg["count"]:
             due = calendar_after(schedule, n, after)
             if due is None:
                 break
-            times.append(due.isoformat())
+            if due == skipped:
+                shown_skip = due
+            else:
+                times.append(due.isoformat())
             after = due
     elif n > 0:
-        engine = async_get_engine(hass)
         if engine is not None and "notification_id" in msg and "step_id" in msg:
             last_done = engine.last_reached(
                 msg["notification_id"], msg["step_id"], CLOSED_DONE
             )
-        due = after_last_done_due(schedule, n, last_done or now, None, now)
+        due = after_last_done_due(schedule, n, last_done or now, None, now, skipped)
         times.append(due.isoformat())
+        if skipped is not None and skipped < due:
+            shown_skip = skipped
     connection.send_result(
         msg["id"],
         {
             "next": times,
             "every": n,
             "last_done": last_done.isoformat() if last_done else None,
+            "skipped": shown_skip.isoformat() if shown_skip else None,
         },
     )
 

@@ -488,6 +488,9 @@ export interface NotificationState {
   upcoming?: { step_id: string; due: string }[];
   // When each step last reached each state (active, done, ...), by step id.
   history?: Record<string, Record<string, string>>;
+  // The steps closed early (Done or Dismiss on the Schedule) whose
+  // occurrence has not come yet, by step id: Undo puts it back.
+  early?: Record<string, { due: string; reason: "done" | "dismissed" }>;
 }
 
 export interface StateMessage {

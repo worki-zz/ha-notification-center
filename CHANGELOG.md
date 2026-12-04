@@ -2,10 +2,13 @@
 
 ## Unreleased
 
+### Added
+
+- **Undo of Done or Dismiss before it was due**: a scheduled step closed early from the Schedule (its Done or Dismiss button) can be undone until the occurrence comes: the occurrence is back on the Schedule, and the step's last done is what it was before. The Notification details Status shows it as *Skipped* or *Done early* with an *Undo* button.
+
 ### Changed
 
 - **Upcoming and Schedule**: a scheduled step that is not due yet shows the buttons its notification would show, with their label and icon, except Mute (nothing sounds yet); before, it always showed Done and Dismiss with the default look. The Notification details do the same. Done and Dismiss close it early as before. **Snooze** moves that occurrence, counted from when it is due: *3 hours* comes three hours after it, *Tomorrow* the next day at the same time; snoozed again, from the time it now comes. Done or Dismiss early after that closes the moved occurrence. A custom button runs its Home Assistant actions, then its notification state the same way, then its navigation; there is no entity action and no status action, as there is no notification yet. New websocket command `step/press_early`.
-
 - **Notification details**: the Snooze times are as wide as their text and carry the Snooze button's icon.
 - **Placeholders**: `{Entity}` is the entity's own name without its device's name in front, as Home Assistant's own pages show it (*State* of the device *Washer*). An entity named only by its device keeps that name. `{Device}` is unchanged.
 
@@ -13,6 +16,7 @@
 
 - **Notification**: with a Tap behavior, the hover and press effect covers the whole notification, also under and beside the buttons, and a click there taps it.
 - **Notification details**: a switched off step shows *Disabled*, not *Idle*.
+- **Schedule preview** of the editor: an occurrence skipped with Done or Dismiss on the Schedule is left out and named (*Dec 8 skipped*), as the Schedule leaves it out.
 
 ## 0.8.6
 
