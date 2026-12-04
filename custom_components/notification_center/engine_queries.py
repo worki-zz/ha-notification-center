@@ -13,7 +13,6 @@ from .cards import (
     PHASE_SNOOZED,
     Card,
     as_period,
-    parse_iso,
     to_iso,
 )
 from .channels import channel_settings
@@ -475,7 +474,6 @@ class EngineQueries:
 
     def snapshot(self: Engine) -> dict[str, Any]:
         """Return every notification's state and cards for the websocket API."""
-        now = dt_util.utcnow()
         return {
             "mode": self.modes.current["id"] if self.modes.current else None,
             "people": self.person_states,
@@ -503,12 +501,12 @@ class EngineQueries:
                     # yet: Undo puts them back on the Schedule.
                     "early": {
                         step_id: {"due": record["due"], "reason": record["reason"]}
-                        for step_id, record in self.early.get(
-                            notification["id"], {}
-                        ).items()
-                        if (due := parse_iso(record.get("due"))) is not None
-                        and due > now
-                    },
+                        for step_id in runner.steps
+                        if (record := self.early_record(notification["id"], step_id))
+                        is not None
+                    }
+                    if (runner := self.runners.get(notification["id"])) is not None
+                    else {},
                 }
                 for notification in self._config["notifications"]
             },

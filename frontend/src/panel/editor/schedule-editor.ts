@@ -308,21 +308,32 @@ export class NcScheduleEditor extends LitElement {
     const next = this._preview?.next ?? [];
     if (!this._preview) return html`<div class="next">&nbsp;</div>`;
     if (!next.length) return html`<div class="next">Not scheduled.</div>`;
-    const skipped = this._preview.skipped ? ` (${this._format(this._preview.skipped, false, false)} skipped)` : "";
+    // A skipped occurrence comes first, in its place: it is the earliest.
+    const skippedAt = this._preview.skipped;
+    const skipped = skippedAt
+      ? html`<s>${this._format(skippedAt, false, false)}</s> skipped · `
+      : nothing;
+    const undo = skippedAt
+      ? html`<ha-button appearance="plain" .disabled=${!this.saved} @click=${this._undoSkip}>
+          Undo skip
+        </ha-button>`
+      : nothing;
     if (schedule.type === "calendar") {
       const [first, ...rest] = next;
       return html`<div class="next">
         <ha-icon icon="mdi:calendar-clock"></ha-icon>
         <span>
-          Next: ${this._format(first, true, true)}${skipped}${rest.length
+          ${skipped}Next: ${this._format(first, true, true)}${rest.length
             ? ` · then ${rest.map((item) => this._format(item, false, false)).join(", ")}`
             : ""}
         </span>
+        ${undo}
       </div>`;
     }
     return html`<div class="next">
       <ha-icon icon="mdi:calendar-clock"></ha-icon>
-      <span>Next: ${this._format(next[0], true, true)}${skipped}</span>
+      <span>${skipped}Next: ${this._format(next[0], true, true)}</span>
+      ${undo}
       <ha-icon-button
         .label=${"Set the next time"}
         .disabled=${!this.saved}
@@ -332,6 +343,21 @@ export class NcScheduleEditor extends LitElement {
         <ha-icon icon="mdi:pencil"></ha-icon>
       </ha-icon-button>
     </div>`;
+  }
+
+  private async _undoSkip(): Promise<void> {
+    if (!this.hass || !this.notificationId || !this.stepId) return;
+    try {
+      await this.hass.callWS({
+        type: `${DOMAIN}/step/undo_early`,
+        notification_id: this.notificationId,
+        step_id: this.stepId,
+      });
+    } catch (err) {
+      this._previewError = errorText(err);
+      return;
+    }
+    await this._loadPreview();
   }
 
   private _openNext(): void {
