@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Done when**: *When the activation is no longer true* also works with a State trigger that has a target state (`to` or `not_to`), a Numeric state trigger and a Template trigger of the Activation. The notification closes as done when the entity that fired leaves the target state or range (its attribute, when one is set) or the template is no longer true. Only the trigger that activated it last counts, and only the entity that fired; a time, event or other trigger never closes it. A missing value (unavailable, unknown) of a Numeric state keeps it, as with Notification entities.
+
+### Fixed
+
+- **Notification entities**: a notification that another trigger of the same step activated for an entity the notification does not list no longer closes after a restart.
+
 ## 0.8.6
 
 ### Added

@@ -55,7 +55,7 @@ export const HELP: Record<
       "The notification closes as done by itself when one of these triggers fires, for example when the washing machine door opens.",
       "Expiration, at the top, closes it as done after a while from when it became active, or on that day (or some days later) at a time. When Dismiss when also has one, the earlier one counts.",
       "To close it as dismissed instead (not done), use Dismiss when, the next block.",
-      "When the activation is no longer true: an entity's notification closes when that entity no longer matches Notification entities at the top of Activation (the leak is dry again), and a notification closes when the Conditions it was activated with are no longer met (with Don't activate chosen, on a triggered step).",
+      "When the activation is no longer true: an entity's notification closes when that entity no longer matches Notification entities at the top of Activation (the leak is dry again); a notification activated by a State trigger with a target state, a Numeric state trigger or a Template trigger closes when the entity that fired leaves that state or range, or the template is no longer true (other triggers, such as a time, never close it); and a notification closes when the Conditions it was activated with are no longer met (with Don't activate chosen, on a triggered step).",
       "The Actions tab runs whenever the notification is done: by these triggers, the Done button, the Done action or an automation.",
     ],
   },

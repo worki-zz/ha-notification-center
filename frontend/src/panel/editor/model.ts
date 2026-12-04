@@ -691,6 +691,20 @@ export function pinnedFilled(step: EditorStep): boolean {
   return !!pinned && entitiesFilled(pinned.kind, pinned.options);
 }
 
+/**
+ * True when an activation trigger of Home Assistant can stop being true: a
+ * State trigger with a target state (to / not_to), a Numeric state trigger
+ * with a range, or a Template trigger.
+ */
+export function triggerCanEnd(trigger: Obj): boolean {
+  if (trigger.enabled === false) return false;
+  const kind = trigger.trigger ?? trigger.platform;
+  const set = (key: string) => trigger[key] !== undefined && trigger[key] !== null && trigger[key] !== "";
+  if (kind === "state") return set("to") || set("not_to");
+  if (kind === "numeric_state") return set("above") || set("below");
+  return kind === "template" && set("value_template");
+}
+
 // Domains whose entities are on or off.
 const ON_OFF_DOMAINS = ["binary_sensor", "input_boolean", "switch", "light", "fan"];
 
