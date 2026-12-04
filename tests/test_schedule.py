@@ -15,6 +15,7 @@ import pytest
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
     async_fire_time_changed,
+    async_mock_service,
 )
 
 from custom_components.notification_center import schedule as sched
@@ -856,3 +857,88 @@ async def test_upcoming_checks_within_for_the_due_time(
     await _move(hass, freezer, "2026-11-26 02:00")
     await center.call("done", "sensor.nc_bin")
     assert bring in upcoming()
+
+
+async def test_snooze_early(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    budapest: None,
+) -> None:
+    """Snooze before it is due moves the occurrence, counted from its due time."""
+    center = await load(hass, config_entry)
+    calls = async_mock_service(hass, "test", "ring")
+    buttons = [
+        {
+            "type": "snooze",
+            "id": "snooze",
+            "enabled": True,
+            "snooze": ["3h", "tomorrow"],
+        },
+        {"type": "mute", "id": "mute", "enabled": True},
+        {
+            "type": "custom",
+            "id": "out",
+            "label": "Taken out",
+            "actions": {
+                "notification_state": {"type": "done"},
+                "ha_actions": [
+                    {"action": "test.ring", "data": {"who": "{{ notification.name }}"}}
+                ],
+            },
+        },
+    ]
+    waste = await center.add("Mixed waste", _scheduled(WEEKLY_WASTE, buttons=buttons))
+    step_id = center.engine.step_id_of(waste, 1)
+    sensor = "sensor.nc_mixed_waste"
+    await center.engine.async_press_early(waste, step_id, "snooze", "3h")
+    await hass.async_block_till_done()
+    assert _fmt(center.attrs(sensor)["next_due"]) == "2026-11-18 Wed 22:00"
+    # Snoozed again: from the time it now comes.
+    await center.engine.async_press_early(waste, step_id, "snooze", "tomorrow")
+    await hass.async_block_till_done()
+    assert _fmt(center.attrs(sensor)["next_due"]) == "2026-11-19 Thu 22:00"
+
+    # A restart keeps it.
+    assert await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    center = Center(hass, config_entry)
+    assert _fmt(center.attrs(sensor)["next_due"]) == "2026-11-19 Thu 22:00"
+
+    # Mute does nothing before it is due.
+    await center.engine.async_press_early(waste, step_id, "mute")
+    assert _fmt(center.attrs(sensor)["next_due"]) == "2026-11-19 Thu 22:00"
+
+    await _move(hass, freezer, "2026-11-18 19:00")
+    assert center.state(sensor) != "active"
+    await _move(hass, freezer, "2026-11-19 22:00")
+    assert center.state(sensor) == "active"
+    assert _fmt(center.engine.cards_of(waste)[0].since) == "2026-11-19 Thu 22:00"
+    await center.call("done", sensor)
+    assert _fmt(center.attrs(sensor)["next_due"]) == "2026-11-25 Wed 19:00"
+
+    # A custom button: its actions, then its state (done early).
+    await center.engine.async_press_early(waste, step_id, "out")
+    await hass.async_block_till_done()
+    assert calls[-1].data == {"who": "Mixed waste"}
+    assert _fmt(center.attrs(sensor)["next_due"]) == "2026-12-02 Wed 19:00"
+
+
+async def test_dismiss_early_ends_a_snooze_early(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    budapest: None,
+) -> None:
+    """Dismissed after a snooze before it was due, the occurrence is skipped."""
+    center = await load(hass, config_entry)
+    buttons = [{"type": "snooze", "id": "snooze", "enabled": True, "snooze": ["3h"]}]
+    waste = await center.add("Mixed waste", _scheduled(WEEKLY_WASTE, buttons=buttons))
+    step_id = center.engine.step_id_of(waste, 1)
+    await center.engine.async_press_early(waste, step_id, "snooze", "3h")
+    center.engine.dismiss_early(waste, step_id)
+    await hass.async_block_till_done()
+    sensor = "sensor.nc_mixed_waste"
+    assert _fmt(center.attrs(sensor)["next_due"]) == "2026-11-25 Wed 19:00"
+    await _move(hass, freezer, "2026-11-18 22:00")
+    assert center.state(sensor) != "active"

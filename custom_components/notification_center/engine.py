@@ -17,7 +17,6 @@ they survive a restart.
 from __future__ import annotations
 
 import asyncio
-import calendar
 from collections.abc import Callable, Mapping
 from datetime import date, datetime, time, timedelta
 import logging
@@ -100,7 +99,7 @@ from .model import (
 from .modes import ConditionTracker, ModeTracker
 from .render import TextTracker, render_text
 from .runner import NotificationRunner, StepRunner
-from .schedule import step_expiry
+from .schedule import snooze_time, step_expiry
 from .store import RUNTIME_KEY, ConfigManager
 
 if TYPE_CHECKING:
@@ -190,14 +189,6 @@ def _jsonable(value: Any) -> Any:
     if value is None or isinstance(value, (str, int, float, bool)):
         return value
     return str(value)
-
-
-def _add_month(day: date) -> date:
-    """Return the same day a month later (or that month's last day)."""
-    year, month = (day.year + 1, 1) if day.month == 12 else (day.year, day.month + 1)
-    return day.replace(
-        year=year, month=month, day=min(day.day, calendar.monthrange(year, month)[1])
-    )
 
 
 class Engine(EngineQueries, EngineActions):
@@ -991,18 +982,6 @@ class Engine(EngineQueries, EngineActions):
         at night. ``weekend`` comes back on the next Saturday (on a Saturday
         or a Sunday, the one after).
         """
-        now = dt_util.now()
-        if choice.endswith("m") and not choice.endswith("mo"):
-            return dt_util.as_utc(now + timedelta(minutes=int(choice[:-1])))
-        if choice.endswith("h"):
-            return dt_util.as_utc(now + timedelta(hours=int(choice[:-1])))
-        days = {"tomorrow": 1, "2d": 2, "3d": 3, "1w": 7, "2w": 14}
-        if choice == "1mo":
-            day = _add_month(now.date())
-        elif choice == "weekend":
-            day = now.date() + timedelta(days=(5 - now.weekday()) % 7 or 7)
-        else:
-            day = now.date() + timedelta(days=days.get(choice, 1))
         step = self._step_config(card.notification_id, card.step_id) or {}
         if step.get("activation", {}).get("type") == "schedule":
             at = dt_util.as_local(card.since).time()
@@ -1010,9 +989,7 @@ class Engine(EngineQueries, EngineActions):
             at = dt_util.parse_time(
                 self._config["general"].get("snooze_tomorrow_at", "08:00")
             ) or time(8)
-        return dt_util.as_utc(
-            datetime.combine(day, at, tzinfo=dt_util.get_default_time_zone())
-        )
+        return snooze_time(dt_util.now(), choice, at)
 
     def set_last_done(self, notification_id: str, step_id: str, when: datetime) -> None:
         """Set when a step was last done."""

@@ -49,6 +49,7 @@ from .model import (
     run_button_of,
     snooze_options,
 )
+from .schedule import snooze_time
 from .scheduler import HISTORY_SKIPPED
 
 if TYPE_CHECKING:
@@ -474,6 +475,81 @@ class EngineActions:
         """
         self._close_early(notification_id, step_id, CLOSED_DISMISSED, context)
 
+    async def async_press_early(
+        self: Engine,
+        notification_id: str,
+        step_id: str,
+        button_id: str,
+        choice: str | None = None,
+        context: Context | None = None,
+    ) -> None:
+        """Press a button of a scheduled step before it is due.
+
+        Done and Dismiss close it early. Snooze moves the occurrence: its
+        times count from when it is due (3 hours: three hours after that;
+        Tomorrow: the next day at that time). A custom button runs its Home
+        Assistant actions, then sets its notification state the same way.
+        Mute does nothing (nothing sounds yet); there is no entity action
+        (no entity) and no status action (no notification yet).
+        """
+        runner = self.runners.get(notification_id)
+        step = runner.steps.get(step_id) if runner else None
+        schedule = step.schedule if step else None
+        if schedule is None or schedule.next is None:
+            raise ServiceValidationError("The step has no schedule")
+        if self.select(notification_id, step_id, None):
+            raise ServiceValidationError("The step has an open notification")
+        notification = self.notification_config(notification_id) or {}
+        step_config = self._step_config(notification_id, step_id) or {}
+        button = next(
+            (
+                button
+                for button in effective_buttons(
+                    self.category_of(notification), step_config
+                )
+                if button["id"] == button_id
+                and button.get("enabled", True)
+                and button["type"] != "tap"
+            ),
+            None,
+        )
+        if button is None:
+            raise ServiceValidationError("The button is not there")
+        actions: Mapping[str, Any] = button.get("actions") or {}
+        if actions.get("ha_actions"):
+            due = schedule.next
+            variables = {
+                "entity": None,
+                "trigger": {"platform": "schedule", "due": due.isoformat()},
+                "data": {},
+                "notification": {
+                    "id": notification_id,
+                    "name": notification.get("name"),
+                    "entity_id": self.entity_id_of(notification_id),
+                },
+            }
+            label = button.get("label") or button["type"]
+            await self._async_run_actions(
+                f"{notification.get('name', notification_id)}: {label}",
+                list(actions["ha_actions"]),
+                variables,
+                context,
+            )
+        state = button_state(button)
+        if state == "done":
+            self.done_early(notification_id, step_id, context)
+        elif state == "dismiss":
+            self.dismiss_early(notification_id, step_id, context)
+        elif state == "snooze":
+            due = dt_util.as_local(schedule.next)
+            if button["type"] == "snooze":
+                choices = snooze_options(button, weekend=due.weekday() >= 5)
+                if choice is None or choice not in choices:
+                    choice = choices[0]
+            else:
+                choice = button.get("snooze_for") or DEFAULT_SNOOZE_FOR
+            schedule.postpone(snooze_time(due, choice, due.time()))
+
     @callback
     def undo(
         self: Engine,
@@ -554,8 +630,9 @@ class EngineActions:
             raise ServiceValidationError("The step has an open notification")
         schedule = step.schedule
         skip = schedule.is_calendar or reason == CLOSED_DISMISSED
-        if skip and schedule.next is not None:
-            self._record(notification_id, step_id, HISTORY_SKIPPED, schedule.next)
+        if skip and schedule.occurrence is not None:
+            self._record(notification_id, step_id, HISTORY_SKIPPED, schedule.occurrence)
+        schedule.end_postponed()
         # A closed card, as if it had been closed on the card: the Activity
         # log tells who did it, and a done one shows as done today.
         now = dt_util.utcnow()

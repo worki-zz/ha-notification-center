@@ -29,7 +29,7 @@ import "../shared/notification-view";
 import { subscribeStore, type StoreData } from "../shared/store";
 import { openDetails } from "../shared/details";
 import { TemplateTexts } from "../shared/text";
-import { closeEarlyOf, renderScheduled } from "../shared/upcoming";
+import { renderScheduled } from "../shared/upcoming";
 import type { ActionConfig, HassEntity, HomeAssistant } from "../shared/types";
 import { loadDashboardElements } from "./elements";
 
@@ -277,7 +277,7 @@ export class NotificationCenterCard extends LitElement {
       ></notification-center-view>`;
     }
     if (status.status === "upcoming") {
-      return renderScheduled(hass, status.upcoming, (item, key) => void closeEarlyOf(hass, item, key));
+      return renderScheduled(hass, status.upcoming);
     }
     const snoozed = status.status === "snoozed";
     const when = snoozed ? statusText(hass, status, this._now) : undefined;

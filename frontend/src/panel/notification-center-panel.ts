@@ -19,18 +19,15 @@ import {
   navigate,
   personOf,
   pressButton,
-  type EarlyButton,
   type LiveCard,
 } from "../shared/live";
 import "../shared/live-card";
 import "../shared/notification-view";
 import { subscribeStore, type StoreData } from "../shared/store";
 import {
-  closeEarlyOf,
   renderUpcoming,
   scheduleLater,
   upcomingToday,
-  type Upcoming,
   type UpcomingEntry,
 } from "../shared/upcoming";
 import type { HomeAssistant, PanelInfo } from "../shared/types";
@@ -224,10 +221,6 @@ export class NotificationCenterPanel extends LitElement {
     return liveCards(config, state, { statuses, person: personOf(this.hass) });
   }
 
-  private _closeEarly = (item: Upcoming, key: EarlyButton): void => {
-    void this._run(() => closeEarlyOf(this.hass!, item, key));
-  };
-
   // -- Render --------------------------------------------------------------
 
   protected override render() {
@@ -322,7 +315,7 @@ export class NotificationCenterPanel extends LitElement {
         : this._renderAllDone(timed.length ? "No active notifications" : "All done")}
       ${timed.length
         ? html`<h2>Upcoming</h2>
-            ${renderUpcoming(this.hass!, this._store, timed, this._now, this._closeEarly)}`
+            ${renderUpcoming(this.hass!, this._store, timed, this._now)}`
         : nothing}
       ${later || done
         ? html`<div class="pages">
@@ -414,7 +407,7 @@ export class NotificationCenterPanel extends LitElement {
     return sections.map(
       (section) => html`
         <h2 class="section">${section.title}</h2>
-        ${renderUpcoming(hass, this._store, section.entries, this._now, this._closeEarly, (at) =>
+        ${renderUpcoming(hass, this._store, section.entries, this._now, (at) =>
           when(section.title, at),
         )}
       `,
@@ -486,16 +479,6 @@ export class NotificationCenterPanel extends LitElement {
       .tab=${parts[1] === "general" || parts[1] === "categories" ? parts[1] : "notifications"}
       .base=${base}
     ></nc-settings>`;
-  }
-
-  private async _run(task: () => Promise<void>): Promise<void> {
-    this._error = undefined;
-    this._notice = undefined;
-    try {
-      await task();
-    } catch (err) {
-      this._error = errorText(err);
-    }
   }
 
   static override styles = css`
