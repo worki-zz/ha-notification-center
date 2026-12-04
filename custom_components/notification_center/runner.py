@@ -23,7 +23,9 @@ from homeassistant.helpers.condition import (
 )
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.event import (
+    TrackTemplate,
     async_track_state_change_event,
+    async_track_template_result,
 )
 from homeassistant.helpers.trigger import (
     async_extract_entities as async_extract_trigger_entities,
@@ -48,6 +50,7 @@ from .const import (
     SOURCE_SNOOZE_WHEN,
     SOURCE_TRIGGER,
 )
+from .holds import ActivationHold, trigger_kind
 from .listed import EntityList, ListedTracker
 from .model import (
     DEFAULT_SNOOZE_FOR,
@@ -223,6 +226,9 @@ class StepRunner:
         self._trackers: list[ListedTracker] = []
         self._watches: list[StateWatch] = []
         self._start_trackers: list[ListedTracker] = []
+        # When the activation is no longer true: the activation triggers that
+        # can stop being true, by the index Home Assistant gives them.
+        self._holds: dict[str, ActivationHold] = {}
         # Conditions: its conditions, used at the start and to hide open cards.
         self.show_when: _Conditions | None = None
         self.start_conditions: _Conditions | None = None
@@ -333,6 +339,7 @@ class StepRunner:
         for unsub in self._unsubs:
             unsub()
         self._unsubs.clear()
+        self._holds.clear()
         for tracker in self._trackers:
             tracker.async_stop()
         self._trackers.clear()
@@ -395,6 +402,58 @@ class StepRunner:
             )
             if unsub is not None:
                 self._unsubs.append(unsub)
+            if start and self.step["done_when"].get(
+                "activation_conditions_no_longer_true"
+            ):
+                self._setup_holds(validated)
+
+    def _setup_holds(self, validated: list[dict[str, Any]]) -> None:
+        """Watch the activation triggers that can stop being true."""
+        entities: set[str] = set()
+        for idx, conf in enumerate(validated):
+            if not ActivationHold.qualifies(conf):
+                continue
+            hold = ActivationHold(self.hass, conf)
+            self._holds[str(idx)] = hold
+            entities |= hold.entities
+            if hold.template is not None:
+                info = async_track_template_result(
+                    self.hass,
+                    [TrackTemplate(hold.template, None)],
+                    self._hold_template_changed,
+                )
+                self._unsubs.append(info.async_remove)
+        if entities:
+            self._unsubs.append(
+                async_track_state_change_event(
+                    self.hass, sorted(entities), self._holds_changed
+                )
+            )
+
+    @callback
+    def _hold_template_changed(self, event: Any, _updates: Any) -> None:
+        self.check_holds(event.context if event is not None else None)
+
+    @callback
+    def _holds_changed(self, event: Any) -> None:
+        self.check_holds(event.context)
+
+    @callback
+    def check_holds(self, context: Context | None = None) -> None:
+        """Close as done the cards whose activation trigger is no longer true."""
+        if not self._holds:
+            return
+        for card in list(self.engine.cards_of(self.notification.id, self.step_id)):
+            fired = card.trigger
+            if not card.is_open or not fired:
+                continue
+            hold = self._holds.get(str(fired.get("idx")))
+            if hold is None or hold.kind != trigger_kind(fired):
+                continue
+            if hold.holds(fired) is False:
+                self.engine.close(
+                    card, CLOSED_DONE, SOURCE_ENTITY, context=context, transient=True
+                )
 
     def _ha_trigger_action(
         self, fired: Callable[[dict[str, Any], Context | None], None]
@@ -420,14 +479,19 @@ class StepRunner:
             self.schedule.async_start()
         if self.step["done_when"].get("activation_conditions_no_longer_true"):
             for card in self.engine.cards_of(self.notification.id, self.step_id):
+                # Only a card of the Notification entities: another trigger
+                # may have activated a card for an entity it does not list.
                 if (
                     card.entity_id is not None
                     and card.is_open
+                    and card.trigger is not None
+                    and trigger_kind(card.trigger) in ENTITIES_KINDS
                     and not self.start_matching(card.entity_id)
                 ):
                     self.engine.close(card, CLOSED_DONE, SOURCE_ENTITY, transient=True)
         if self._closes:
             self.refresh_hidden()
+        self.check_holds()
 
     def _add_watch(
         self,

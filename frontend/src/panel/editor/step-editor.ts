@@ -25,6 +25,7 @@ import {
   type StepData,
   pinnedEntities,
   pinnedFilled,
+  triggerCanEnd,
   pinnedState,
   withOwnSensor,
 } from "./model";
@@ -1137,15 +1138,15 @@ export class NcStepEditor extends LitElement {
   }
 
   // When the activation is no longer true has something to watch:
-  // Notification entities, or Conditions used at the activation of a
-  // triggered step.
+  // Notification entities, a State, Numeric state or Template trigger of
+  // the activation, or Conditions used at the activation of a triggered step.
   private _startCanEnd(step: EditorStep): boolean {
     const show = step.conditions;
+    if (pinnedFilled(step)) return true;
+    if (step.activation.type !== "triggers") return false;
     return (
-      pinnedFilled(step) ||
-      (step.activation.type === "triggers" &&
-        show.activate_only_while_met &&
-        show.conditions.length > 0)
+      (show.activate_only_while_met && show.conditions.length > 0) ||
+      (step.activation.triggers ?? []).some((trigger) => triggerCanEnd(trigger))
     );
   }
 
