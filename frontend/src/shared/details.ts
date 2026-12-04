@@ -180,7 +180,7 @@ export function detailsOf(store: StoreData, target: DetailsTarget): DetailsData 
     lastDone: entry?.last_done,
   };
   let status: DetailsStatus;
-  if (!notification.enabled) status = "disabled";
+  if (!notification.enabled || !step.enabled) status = "disabled";
   else if (card) status = card.status;
   else if (upcoming) status = "upcoming";
   else status = "idle";

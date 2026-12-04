@@ -23,6 +23,19 @@ export function isTemplate(text: string | undefined | null): boolean {
   return !!text && (text.includes("{{") || text.includes("{%") || text.includes("{#"));
 }
 
+/**
+ * An entity's name without its device's name in front, as Home Assistant's
+ * pages show it; a name that is only the device's name stays. As
+ * `strip_device_name` in render.py.
+ */
+export function stripDeviceName(name: string, deviceName: string | undefined): string {
+  if (!deviceName || !name.toLowerCase().startsWith(deviceName.toLowerCase())) return name;
+  const rest = name.slice(deviceName.length);
+  const stripped = rest.replace(/^[ :-]+/, "");
+  if (!stripped || stripped === rest) return name;
+  return stripped[0].toUpperCase() + stripped.slice(1);
+}
+
 /** The placeholder values of an entity; a missing one falls back as in render.py. */
 export function placeholderValues(
   hass: HomeAssistant,
@@ -47,6 +60,7 @@ export function placeholderValues(
   const device = entry?.device_id ? hass.devices?.[entry.device_id] : undefined;
   if (device) {
     values.Device = device.name_by_user || device.name || entityName;
+    values.Entity = stripDeviceName(entityName, values.Device);
   }
   const areaId = entry?.area_id || device?.area_id;
   const area = areaId ? hass.areas?.[areaId] : undefined;

@@ -66,27 +66,28 @@ export class NotificationCenterView extends LitElement {
     const buttons = view.buttons ?? [];
     return html`
       <ha-card
-        class="highlight-${highlight}"
+        class="highlight-${highlight} ${view.clickable ? "clickable" : ""}"
         style="--nc-color: ${view.color}; --nc-frame-color: ${view.muted
           ? "var(--secondary-text-color)"
           : view.color}; --nc-border-color: ${view.muted
           ? "var(--ha-card-border-color, var(--divider-color, #e0e0e0))"
           : view.color}; --nc-border-width: ${this._borderWidth()}"
+        @click=${this._tap}
       >
+        ${view.clickable ? html`<ha-ripple></ha-ripple>` : nothing}
         <div
           class="main ${view.clickable ? "clickable" : ""} ${view.compact ? "compact" : ""}"
           role=${view.clickable ? "button" : "group"}
           tabindex=${view.clickable ? "0" : "-1"}
-          @click=${this._tap}
           @keydown=${this._keydown}
         >
-          ${view.clickable ? html`<ha-ripple></ha-ripple>` : nothing}
           <ha-tile-icon
             class=${view.iconTap ? "icon-tap" : ""}
             .interactive=${!!view.iconTap}
             role=${view.iconTap ? "button" : nothing}
             aria-label=${view.iconTap ? "Notification details" : nothing}
             @action=${this._iconAction}
+            @pointerdown=${view.iconTap ? this._stop : null}
             @click=${this._iconClick}
           >
             <ha-state-icon
@@ -116,6 +117,7 @@ export class NotificationCenterView extends LitElement {
                   <ha-control-button
                     class="${button.text ? "text" : ""} ${button.plain ? "plain" : ""}"
                     .label=${button.label}
+                    @pointerdown=${this._stop}
                     @click=${(ev: Event) => this._press(ev, button.key)}
                   >
                     ${button.text
@@ -158,6 +160,11 @@ export class NotificationCenterView extends LitElement {
   // The click of the icon is not the card's tap.
   private _iconClick(ev: Event): void {
     if (this.view?.iconTap) ev.stopPropagation();
+  }
+
+  // A button's press is not the card's: its ripple stays still.
+  private _stop(ev: Event): void {
+    ev.stopPropagation();
   }
 
   private _keydown(ev: KeyboardEvent): void {
@@ -283,7 +290,7 @@ export class NotificationCenterView extends LitElement {
       box-sizing: border-box;
       outline: none;
     }
-    .main.clickable {
+    ha-card.clickable {
       cursor: pointer;
     }
     .main.clickable:focus-visible {

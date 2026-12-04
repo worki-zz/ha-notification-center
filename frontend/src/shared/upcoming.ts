@@ -16,6 +16,7 @@ import {
   categoryOf,
   closeEarly,
   type EarlyButton,
+  earlyButtons,
   inAudience,
   liveCards,
   onDashboard,
@@ -109,10 +110,7 @@ export function scheduledSteps(
           icon: notification.icon || category?.icon || "mdi:calendar-clock",
           color: cssColor(colorCss(config, notification.color ?? category?.color)),
           muted: true,
-          buttons: [
-            { key: "done_early", label: "Done", icon: "mdi:check" },
-            { key: "dismiss_early", label: "Dismiss", icon: "mdi:close" },
-          ],
+          buttons: earlyButtons(category, step),
         },
       });
     }
@@ -202,7 +200,7 @@ export function closeEarlyOf(hass: HomeAssistant, item: Upcoming, key: EarlyButt
   return closeEarly(hass, item.notificationId, item.stepId, key);
 }
 
-/** Render scheduled steps, each with its Done and Dismiss buttons. */
+/** Render scheduled steps, each with its Done and Dismiss buttons (when switched on). */
 export function renderScheduled(
   hass: HomeAssistant,
   items: Upcoming[],

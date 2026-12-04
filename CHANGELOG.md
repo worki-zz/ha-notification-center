@@ -1,5 +1,18 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Notification details**: the Snooze times are as wide as their text and carry the Snooze button's icon.
+- **Placeholders**: `{Entity}` is the entity's own name without its device's name in front, as Home Assistant's own pages show it (*State* of the device *Washer*). An entity named only by its device keeps that name. `{Device}` is unchanged.
+
+### Fixed
+
+- **Notification**: with a Tap behavior, the hover and press effect covers the whole notification, also under and beside the buttons, and a click there taps it.
+- **Upcoming and Schedule**: a scheduled step shows its own Done and Dismiss buttons, with their label and icon, and only when they are switched on (both always showed, with the default look). The Notification details do the same.
+- **Notification details**: a switched off step shows *Disabled*, not *Idle*.
+
 ## 0.8.6
 
 ### Added

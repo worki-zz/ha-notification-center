@@ -30,7 +30,7 @@ import {
   liveButtons,
   pressButton,
   snoozeChoices,
-  type EarlyButton,
+  earlyButtons,
   type LiveButton,
 } from "./live";
 import { liveView } from "./live-card";
@@ -364,7 +364,7 @@ export class NcDetailsDialog extends LitElement {
   }
 
   // Snooze with several times: side by side plain buttons, one for each
-  // time, centred, like the text buttons of the notification.
+  // time, centred, each as wide as its icon and text.
   private _renderSnooze(data: DetailsData, snooze: LiveButton) {
     return html`<div class="snooze">
       ${snoozeChoices(snooze.button, new Date()).map(
@@ -374,18 +374,16 @@ export class NcDetailsDialog extends LitElement {
           title=${`${snooze.label} ${choice.label.toLowerCase()}`}
           @click=${() => this._press(data, snooze, choice.key)}
         >
-          <span>${choice.label}</span>
+          <span class="choice"><ha-icon .icon=${snooze.icon}></ha-icon>${choice.label}</span>
         </ha-control-button>`,
       )}
     </div>`;
   }
 
-  // A scheduled step not due yet: Done and Dismiss (early), as on Upcoming.
+  // A scheduled step not due yet: its Done and Dismiss (early), as on Upcoming.
   private _renderEarly(data: DetailsData) {
-    const early: { key: EarlyButton; label: string; icon: string }[] = [
-      { key: "done_early", label: "Done", icon: "mdi:check" },
-      { key: "dismiss_early", label: "Dismiss", icon: "mdi:close" },
-    ];
+    const early = earlyButtons(data.live.category, data.live.step);
+    if (!early.length) return nothing;
     return html`<div class="controls">
       <ha-control-button-group class="buttons">
         ${early.map(
@@ -591,12 +589,20 @@ export class NcDetailsDialog extends LitElement {
       gap: 8px;
     }
     .snooze ha-control-button {
+      width: auto;
       height: 40px;
       min-width: 52px;
       --control-button-padding: 0 12px;
       --control-button-border-radius: var(--ha-border-radius-lg, 12px);
       --control-button-background-opacity: 0;
       font-size: var(--ha-font-size-m, 14px);
+    }
+    .snooze .choice {
+      display: flex;
+      align-items: center;
+      gap: 6px;
+      white-space: nowrap;
+      --mdc-icon-size: 18px;
     }
     .snooze ha-control-button:hover {
       --control-button-background-opacity: 0.2;

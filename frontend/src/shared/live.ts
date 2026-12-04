@@ -557,6 +557,24 @@ export function navigate(path: string, replace = false): void {
 /** The buttons of a scheduled step that is not due yet. */
 export type EarlyButton = "done_early" | "dismiss_early";
 
+/**
+ * The buttons of a scheduled step not due yet: the step's own Done and
+ * Dismiss, when switched on, with their label and icon.
+ */
+export function earlyButtons(
+  category: Category | undefined,
+  step: Pick<Step, "buttons"> | undefined,
+): { key: EarlyButton; label: string; icon: string }[] {
+  const keys: Record<string, EarlyButton> = { done: "done_early", dismiss: "dismiss_early" };
+  return effectiveButtons(category, step)
+    .filter((button) => button.enabled && keys[button.type])
+    .map((button) => ({
+      key: keys[button.type],
+      label: button.label || DEFAULTS[button.type].label,
+      icon: button.icon || DEFAULTS[button.type].icon,
+    }));
+}
+
 /** Close a scheduled step before it is due: done, or dismissed (the occurrence is skipped). */
 export async function closeEarly(
   hass: HomeAssistant,
