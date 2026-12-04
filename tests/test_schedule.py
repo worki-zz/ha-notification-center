@@ -856,3 +856,56 @@ async def test_upcoming_checks_within_for_the_due_time(
     await _move(hass, freezer, "2026-11-26 02:00")
     await center.call("done", "sensor.nc_bin")
     assert bring in upcoming()
+
+
+async def test_undo_early(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    budapest: None,
+) -> None:
+    """Undo brings back an occurrence closed early, until it comes."""
+    center = await load(hass, config_entry)
+    waste = await center.add("Mixed waste", _scheduled(WEEKLY_WASTE))
+    step_id = center.engine.step_id_of(waste, 1)
+    engine = center.engine
+
+    engine.dismiss_early(waste, step_id)
+    await hass.async_block_till_done()
+    early = engine.snapshot()["notifications"][waste]["early"]
+    assert _fmt(early[step_id]["due"]) == "2026-11-18 Wed 19:00"
+    assert early[step_id]["reason"] == "dismissed"
+    engine.undo_early(waste, step_id)
+    await hass.async_block_till_done()
+    assert _fmt(center.attrs("sensor.nc_mixed_waste")["next_due"]) == (
+        "2026-11-18 Wed 19:00"
+    )
+    assert engine.snapshot()["notifications"][waste]["early"] == {}
+    assert "skipped" not in engine.history[waste][step_id]
+    assert not engine.cards_of(waste)
+    with pytest.raises(ServiceValidationError):
+        engine.undo_early(waste, step_id)
+
+    # Done early, undone from its card: not done any more.
+    engine.done_early(waste, step_id)
+    await hass.async_block_till_done()
+    assert center.state("sensor.nc_mixed_waste") == "done"
+    engine.undo(waste, step_id, None)
+    await hass.async_block_till_done()
+    assert center.state("sensor.nc_mixed_waste") == "idle"
+    assert center.attrs("sensor.nc_mixed_waste")["last_done"] is None
+    assert _fmt(center.attrs("sensor.nc_mixed_waste")["next_due"]) == (
+        "2026-11-18 Wed 19:00"
+    )
+
+    # Kept over a restart, and gone once the occurrence has come.
+    engine.dismiss_early(waste, step_id)
+    await hass.async_block_till_done()
+    assert await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    center = Center(hass, config_entry)
+    assert step_id in center.engine.snapshot()["notifications"][waste]["early"]
+    await _move(hass, freezer, "2026-11-18 19:00")
+    assert center.engine.snapshot()["notifications"][waste]["early"] == {}
+    with pytest.raises(ServiceValidationError):
+        center.engine.undo_early(waste, step_id)

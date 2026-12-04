@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Undo of Done or Dismiss before it was due**: a scheduled step closed early from the Schedule (its Done or Dismiss button) can be undone until the occurrence comes: the occurrence is back on the Schedule, and the step's last done is what it was before. The Notification details Status shows it as *Skipped* or *Done early* with an *Undo* button.
+
+### Fixed
+
+- **Schedule preview** of the editor: an occurrence skipped with Done or Dismiss on the Schedule is left out and named (*Dec 8 skipped*), as the Schedule leaves it out.
+
 ## 0.8.6
 
 ### Added

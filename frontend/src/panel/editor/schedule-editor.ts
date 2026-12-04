@@ -43,6 +43,8 @@ export function defaultSchedule(kind: Schedule["type"], from?: Schedule): Schedu
 interface Preview {
   next: string[];
   last_done: string | null;
+  // An occurrence closed early (Done or Dismiss on the Schedule): skipped.
+  skipped?: string | null;
 }
 
 @customElement("nc-schedule-editor")
@@ -306,12 +308,13 @@ export class NcScheduleEditor extends LitElement {
     const next = this._preview?.next ?? [];
     if (!this._preview) return html`<div class="next">&nbsp;</div>`;
     if (!next.length) return html`<div class="next">Not scheduled.</div>`;
+    const skipped = this._preview.skipped ? ` (${this._format(this._preview.skipped, false, false)} skipped)` : "";
     if (schedule.type === "calendar") {
       const [first, ...rest] = next;
       return html`<div class="next">
         <ha-icon icon="mdi:calendar-clock"></ha-icon>
         <span>
-          Next: ${this._format(first, true, true)}${rest.length
+          Next: ${this._format(first, true, true)}${skipped}${rest.length
             ? ` · then ${rest.map((item) => this._format(item, false, false)).join(", ")}`
             : ""}
         </span>
@@ -319,7 +322,7 @@ export class NcScheduleEditor extends LitElement {
     }
     return html`<div class="next">
       <ha-icon icon="mdi:calendar-clock"></ha-icon>
-      <span>Next: ${this._format(next[0], true, true)}</span>
+      <span>Next: ${this._format(next[0], true, true)}${skipped}</span>
       <ha-icon-button
         .label=${"Set the next time"}
         .disabled=${!this.saved}
