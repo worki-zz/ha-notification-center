@@ -38,6 +38,9 @@ HISTORY_SKIPPED: Final = "skipped"
 # An occurrence snoozed before it was due: when it was due, and when it comes.
 HISTORY_POSTPONED: Final = "postponed"
 HISTORY_POSTPONED_UNTIL: Final = "postponed_until"
+# An after-last-done occurrence not activated by its Conditions (Don't
+# activate): tried again the next day, and not opened again on a restart.
+HISTORY_NOT_MET: Final = "not_met"
 # An after-last-done step that keeps expiring is tried at most this many
 # days back when Home Assistant starts.
 _MAX_CATCH_UP: Final = 400
@@ -271,7 +274,7 @@ class StepSchedule:
         notification_id = self.step.notification.id
         if self.engine.cards_of(notification_id, self.step.step_id):
             return
-        for state in (CLOSED_DONE, CLOSED_DISMISSED, HISTORY_SKIPPED):
+        for state in (CLOSED_DONE, CLOSED_DISMISSED, HISTORY_SKIPPED, HISTORY_NOT_MET):
             closed = self.engine.last_reached(notification_id, self.step.step_id, state)
             if closed is not None and closed >= last:
                 return
@@ -304,11 +307,12 @@ class StepSchedule:
         trigger = {"platform": "schedule", "due": due.isoformat()}
         self._record(due)
         if check and self.step.skips_occurrence(trigger):
-            # Don't activate: the conditions are not met at the due time, so
-            # the occurrence is skipped, as with Dismiss early.
-            self.engine.record(
-                self.step.notification.id, self.step.step_id, HISTORY_SKIPPED, due
-            )
+            # Don't activate: the conditions are not met at the due time. A
+            # calendar step skips the occurrence, as with Dismiss early; an
+            # after-last-done one is due again the next day at its time (as
+            # after a dismissed occurrence), not a full interval later.
+            state = HISTORY_SKIPPED if self.is_calendar else HISTORY_NOT_MET
+            self.engine.record(self.step.notification.id, self.step.step_id, state, due)
             return
         self.engine.open(
             self.step,

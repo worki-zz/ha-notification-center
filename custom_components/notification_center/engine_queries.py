@@ -22,10 +22,11 @@ from .const import (
     STATE_ACTIVE,
     STATE_DISABLED,
     STATE_DONE,
-    STATE_HIDDEN,
     STATE_IDLE,
+    STATE_SCHEDULED,
     STATE_SNOOZED,
     STATE_UPCOMING,
+    STATE_WAITING,
 )
 from .device_colors import color_of
 from .listed import ListedMatcher, matching_entities
@@ -38,6 +39,7 @@ from .model import (
 )
 from .render import render_text
 from .schedule import calendar_between
+from .scheduler import HISTORY_SKIPPED
 
 if TYPE_CHECKING:
     from .engine import Engine
@@ -51,6 +53,7 @@ _LOGGER = logging.getLogger(__name__)
 STATE_COLORS: dict[str, str] = {
     STATE_SNOOZED: "orange",
     STATE_UPCOMING: "purple",
+    STATE_SCHEDULED: "purple",
     STATE_DONE: "green",
 }
 
@@ -180,15 +183,16 @@ class EngineQueries:
             return STATE_DISABLED
         statuses = {card.status for card in self._visible_cards(notification_id)}
         next_due = self.next_due(notification_id)
-        if next_due is not None and next_due < dt_util.start_of_local_day() + timedelta(
-            days=1
-        ):
-            statuses.add(STATE_UPCOMING)
+        if next_due is not None:
+            end = dt_util.start_of_local_day() + timedelta(days=1)
+            statuses.add(STATE_UPCOMING if next_due < end else STATE_SCHEDULED)
+        # One order everywhere (the badge and the Details too).
         for state in (
             STATE_ACTIVE,
-            STATE_HIDDEN,
+            STATE_WAITING,
             STATE_SNOOZED,
             STATE_UPCOMING,
+            STATE_SCHEDULED,
             STATE_DONE,
         ):
             if state in statuses:
@@ -208,22 +212,15 @@ class EngineQueries:
     ) -> list[tuple[StepRunner, datetime]]:
         """Return the scheduled steps of a notification and when each is due.
 
-        A step whose Conditions are not met when it is due is left out, as it
-        would be held back then (the Status dialog says Hidden the same way).
+        A step whose Notification state or Notification entities conditions
+        are not met when it is due is left out, as it would be held back or
+        skipped then. Other conditions (entity states, templates, time) decide
+        only at the due time, so they do not leave it out.
         """
         runner = self.runners.get(notification_id)
         if runner is None:
             return []
-        variables = {
-            "entity": None,
-            "trigger": {},
-            "data": {},
-            "notification": {
-                "id": notification_id,
-                "name": runner.name,
-                "entity_id": self.entity_id_of(notification_id),
-            },
-        }
+        variables = self._step_variables(notification_id)
         return [
             (step, step.schedule.next)
             for step in runner.steps.values()
@@ -232,10 +229,33 @@ class EngineQueries:
             and not step.waits_for_conditions(variables, step.schedule.next)
         ]
 
-    def upcoming(self: Engine, notification_id: str) -> list[dict[str, str]]:
-        """Return when each scheduled step of a notification is next due."""
+    def _step_variables(self: Engine, notification_id: str) -> dict[str, Any]:
+        """Return the variables of a step's conditions while it has no card."""
+        runner = self.runners.get(notification_id)
+        return {
+            "entity": None,
+            "trigger": {},
+            "data": {},
+            "notification": {
+                "id": notification_id,
+                "name": runner.name if runner is not None else "",
+                "entity_id": self.entity_id_of(notification_id),
+            },
+        }
+
+    def upcoming(self: Engine, notification_id: str) -> list[dict[str, Any]]:
+        """Return when each scheduled step of a notification is next due.
+
+        ``met_now``: false when its other conditions (entity states) are not
+        met now; the Details says so, as they decide at the due time.
+        """
+        variables = self._step_variables(notification_id)
         return [
-            {"step_id": step.step_id, "due": dt_util.as_utc(due).isoformat()}
+            {
+                "step_id": step.step_id,
+                "due": dt_util.as_utc(due).isoformat(),
+                "met_now": step.conditions_met_now(variables),
+            }
             for step, due in self._due_steps(notification_id)
         ]
 
@@ -291,7 +311,7 @@ class EngineQueries:
     def top_card(self: Engine, notification_id: str) -> Card | None:
         """Return the card a notification shows first."""
         cards = self._visible_cards(notification_id)
-        for state in (STATE_ACTIVE, STATE_HIDDEN, STATE_SNOOZED, STATE_DONE):
+        for state in (STATE_ACTIVE, STATE_WAITING, STATE_SNOOZED, STATE_DONE):
             for card in cards:
                 if card.status == state:
                     return card
@@ -402,8 +422,9 @@ class EngineQueries:
     def later_counts(self: Engine, key: str | None = None) -> dict[str, int]:
         """Return what comes later, as the Overview's Upcoming and Schedule.
 
-        ``upcoming``: the cards snoozed until a time today (or with no time)
-        and the scheduled steps due today; ``scheduled``: the same after
+        ``upcoming``: the cards waiting for their Conditions, the cards
+        snoozed until a time today (or with no time) and the scheduled steps
+        due today; ``scheduled``: the same after
         today. With a channel, only those the channel is on for in some home
         mode. A step with an open card counts by that card, not as due.
         """
@@ -422,7 +443,7 @@ class EngineQueries:
             nid = notification["id"]
             cards = self._visible_cards(nid)
             for card in cards:
-                if card.status != STATE_SNOOZED or not on(
+                if card.status not in (STATE_SNOOZED, STATE_WAITING) or not on(
                     notification, self._step_config(nid, card.step_id)
                 ):
                     continue
@@ -521,6 +542,9 @@ class EngineQueries:
 
         A calendar schedule lists every occurrence; an after-last-done one
         only the next, because the later ones depend on when it is done.
+        As the Schedule: a skipped occurrence (closed early, or not activated
+        by its Conditions) is left out, and one snoozed before it was due
+        shows at the time it comes. Conditions are not predicted here.
         """
         events: list[dict[str, Any]] = []
         for runner in self.runners.values():
@@ -529,9 +553,19 @@ class EngineQueries:
                 if schedule is None or schedule.n == 0:
                     continue
                 if schedule.is_calendar:
-                    times = list(
-                        calendar_between(schedule.config, schedule.n, start, end)
+                    skipped = self.last_reached(
+                        runner.id, step.step_id, HISTORY_SKIPPED
                     )
+                    pending = schedule.postponed()
+                    times = [
+                        when
+                        for when in calendar_between(
+                            schedule.config, schedule.n, start, end
+                        )
+                        if when != skipped and (pending is None or when != pending[0])
+                    ]
+                    if pending is not None and start <= pending[1] < end:
+                        times = sorted([*times, pending[1]])
                 else:
                     due = schedule.next
                     times = [due] if due is not None and start <= due < end else []

@@ -35,7 +35,7 @@ export interface DetailsTarget {
   entityId: string | null;
 }
 
-const OPEN: CardState["status"][] = ["active", "hidden", "snoozed"];
+const OPEN: CardState["status"][] = ["active", "waiting", "snoozed"];
 
 /** The Overview with the Notification details of a card open. */
 export function detailsPath(address: DetailsAddress): string {
@@ -109,7 +109,7 @@ export function resolveAddress(store: StoreData, address: DetailsAddress): Detai
 /** The status of a card, as the badge and the Status say it. */
 export type DetailsStatus =
   | "active"
-  | "hidden"
+  | "waiting"
   | "snoozed"
   | "done"
   | "dismissed"
@@ -127,6 +127,8 @@ export interface DetailsData {
   status: DetailsStatus;
   // When a scheduled step is next due.
   due?: Date;
+  // False when the step's conditions on entity states are not met now.
+  metNow?: boolean;
   // The message: the card's, or the step's while it has no card.
   message: string;
   // The colour of the status: active the notification's, snoozed orange,
@@ -181,8 +183,11 @@ export function detailsOf(store: StoreData, target: DetailsTarget): DetailsData 
   };
   let status: DetailsStatus;
   if (!notification.enabled || !step.enabled) status = "disabled";
-  else if (card) status = card.status;
+  // One order everywhere: an open card, then the step's next occurrence,
+  // then a card closed today.
+  else if (card && OPEN.includes(card.status)) status = card.status;
   else if (upcoming) status = "upcoming";
+  else if (card) status = card.status;
   else status = "idle";
   const statusColor =
     status === "active"
@@ -199,6 +204,7 @@ export function detailsOf(store: StoreData, target: DetailsTarget): DetailsData 
     card,
     status,
     due: upcoming ? new Date(upcoming.due) : undefined,
+    metNow: upcoming ? upcoming.met_now !== false : undefined,
     message: card?.message ?? stepMessage(step.message),
     statusColor,
     stepNumber: notification.steps.indexOf(step) + 1,
@@ -222,8 +228,8 @@ export function statusLabel(hass: HomeAssistant, data: DetailsData, now: number)
   switch (data.status) {
     case "active":
       return "Active";
-    case "hidden":
-      return "Hidden";
+    case "waiting":
+      return "Waiting";
     case "snoozed":
       return card?.snoozed_until
         ? `Snoozed until ${formatWhen(hass, new Date(card.snoozed_until), now)}`

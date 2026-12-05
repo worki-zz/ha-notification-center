@@ -40,7 +40,7 @@ const TONE_ICONS: Record<Tone, string> = {
 
 const STATUS_ICONS: Record<DetailsData["status"], string> = {
   active: "mdi:play-circle-outline",
-  hidden: "mdi:eye-off-outline",
+  waiting: "mdi:timer-sand-paused",
   snoozed: "mdi:alarm-snooze",
   done: "mdi:check-circle-outline",
   dismissed: "mdi:close-circle-outline",
@@ -193,8 +193,8 @@ function statusValue(ctx: StatusContext): [string, string] {
   switch (data.status) {
     case "active":
       return ["Active", card?.muted ? "Muted" : ""];
-    case "hidden":
-      return ["Hidden", "The conditions are not met"];
+    case "waiting":
+      return ["Waiting", "The conditions are not met"];
     case "snoozed":
       return ["Snoozed", card?.snoozed_until ? `Until ${formatWhen(hass, new Date(card.snoozed_until), now)}` : ""];
     case "done":
@@ -202,7 +202,12 @@ function statusValue(ctx: StatusContext): [string, string] {
     case "dismissed":
       return ["Dismissed", time(card?.closed_at)];
     case "upcoming":
-      return [upcomingName(data, now), data.due ? formatWhen(hass, data.due, now) : ""];
+      return [
+        upcomingName(data, now),
+        [data.due ? formatWhen(hass, data.due, now) : "", data.metNow === false ? "Conditions not met now" : ""]
+          .filter(Boolean)
+          .join(" · "),
+      ];
     case "disabled":
       return ["Disabled", ""];
     default:
@@ -216,7 +221,7 @@ function renderStatusBlock(ctx: StatusContext) {
   const card = data.card;
   const [name, text] = statusValue(ctx);
   const rows = [row(STATUS_ICONS[data.status], name, text)];
-  const open = card && (card.status === "active" || card.status === "hidden" || card.status === "snoozed");
+  const open = card && (card.status === "active" || card.status === "waiting" || card.status === "snoozed");
   const since = open ? (card.active_since ?? card.state_since) : undefined;
   if (since) rows.push(row("mdi:clock-start", "Active since", formatWhen(hass, new Date(since), now)));
   const history = store.state?.notifications[data.notification.id]?.history ?? {};
@@ -268,14 +273,14 @@ function renderStartBlock(ctx: StatusContext) {
   const conditions = step?.conditions;
   const count = conditions?.conditions?.length ?? 0;
   if (count) {
-    const text = [plural(count, "condition"), card?.status === "hidden" ? "Not met now" : ""].filter(Boolean).join(" · ");
+    const text = [plural(count, "condition"), card?.status === "waiting" || (data.status === "upcoming" && data.metNow === false) ? "Not met now" : ""].filter(Boolean).join(" · ");
     rows.push(row("mdi:filter-outline", "Conditions", text));
   }
   const entityId = data.target.entityId;
   if (entityId && entityId !== trigger?.entity_id) {
     rows.push(linkRow("mdi:shape-outline", "Entity", entityText(hass, entityId), () => ctx.moreInfo(entityId)));
   }
-  const open = card && (card.status === "active" || card.status === "hidden" || card.status === "snoozed");
+  const open = card && (card.status === "active" || card.status === "waiting" || card.status === "snoozed");
   if (open && card.expires_at) {
     const verb = card.expires_as === "done" ? "Done" : "Dismiss";
     rows.push(row("mdi:timer-sand", "Expiration", `${verb} at ${formatWhen(hass, new Date(card.expires_at), now)}`));
@@ -290,7 +295,7 @@ function stepTarget(ctx: StatusContext, stepId: string): DetailsTarget {
   const own = cards.filter((card) => card.step_id === stepId);
   const card =
     own.find((item) => item.entity_id === data.target.entityId) ??
-    own.find((item) => item.status === "active" || item.status === "snoozed" || item.status === "hidden") ??
+    own.find((item) => item.status === "active" || item.status === "snoozed" || item.status === "waiting") ??
     own[0];
   return { notificationId: data.notification.id, stepId, entityId: card?.entity_id ?? null };
 }

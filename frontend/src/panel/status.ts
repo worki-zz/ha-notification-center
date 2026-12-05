@@ -13,8 +13,8 @@ export interface Status {
 }
 
 /**
- * Active (green), Upcoming (purple), Snoozed (orange) or Disabled (grey);
- * nothing when idle. Only the sensor's ``icon_color`` shows an active
+ * Active (green), Waiting (grey), Upcoming (purple), Snoozed (orange) or
+ * Disabled (grey); nothing when scheduled after today, done or idle. Only the sensor's ``icon_color`` shows an active
  * notification in its own colour.
  */
 export function statusOf(
@@ -25,6 +25,8 @@ export function statusOf(
   switch (state?.state) {
     case "active":
       return { label: "Active", tone: "green" };
+    case "waiting":
+      return { label: "Waiting", tone: "grey" };
     case "snoozed":
       return { label: "Snoozed", tone: "orange" };
     case "upcoming":

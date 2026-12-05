@@ -1,6 +1,6 @@
 """Sensors: one per notification, and the summary sensor.
 
-A notification's sensor shows its state (``active``, ``hidden``, ...). It is
+A notification's sensor shows its state (``active``, ``waiting``, ...). It is
 ``sensor.nc_<name>``; the entity id stays when the notification is renamed,
 like any Home Assistant entity. The summary sensor
 ``sensor.notification_center`` counts the active cards and shows the mode.

@@ -15,9 +15,10 @@
       "notification": {
         "state": {
           "active": "Aktív",
-          "hidden": "Rejtett",
+          "waiting": "Várakozik",
           "snoozed": "Elhalasztva",
           "upcoming": "Hamarosan",
+          "scheduled": "Ütemezett",
           "done": "Kész",
           "idle": "Nincs teendő",
           "disabled": "Kikapcsolva"

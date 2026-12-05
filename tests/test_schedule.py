@@ -206,10 +206,10 @@ async def test_calendar_step_upcoming_active_dismissed(
     freezer: FrozenDateTimeFactory,
     budapest: None,
 ) -> None:
-    """A weekly step is idle, upcoming on the day, active, then dismissed."""
+    """A weekly step is scheduled, upcoming on the day, active, then dismissed."""
     center = await load(hass, config_entry)
     await center.add("Mixed waste", _scheduled(WEEKLY_WASTE))
-    assert center.state("sensor.nc_mixed_waste") == "idle"
+    assert center.state("sensor.nc_mixed_waste") == "scheduled"
     assert _fmt(center.attrs("sensor.nc_mixed_waste")["next_due"]) == (
         "2026-11-18 Wed 19:00"
     )
@@ -228,7 +228,7 @@ async def test_calendar_step_upcoming_active_dismissed(
     )
 
     await _move(hass, freezer, "2026-11-19 09:00")
-    assert center.state("sensor.nc_mixed_waste") == "idle"
+    assert center.state("sensor.nc_mixed_waste") == "scheduled"
     assert center.kinds() == ["active", "dismissed"]
     assert center.events[-1][1]["source"] == "expires"
     assert center.attrs("sensor.nc_mixed_waste")["last_done"] is None
@@ -292,7 +292,7 @@ async def test_scheduled_card_waits_for_conditions(
         ),
     )  # fmt: skip
     await _move(hass, freezer, "2026-11-16 22:00")
-    assert center.state("sensor.nc_watering") == "hidden"
+    assert center.state("sensor.nc_watering") == "waiting"
     await center.set("sensor.rain_today", "1")
     assert center.state("sensor.nc_watering") == "active"
 
@@ -315,10 +315,11 @@ async def test_scheduled_step_skips_when_conditions_are_not_met(
             skip=True,
         ),
     )
-    # Not met now: not under Upcoming, as it would be skipped.
-    assert center.engine.upcoming(nid) == []
+    # Not met now: still under Upcoming (an entity state decides only when
+    # it is due), marked as not met now for the Details.
+    assert [item["met_now"] for item in center.engine.upcoming(nid)] == [False]
     await _move(hass, freezer, "2026-11-16 22:00")
-    assert center.state("sensor.nc_watering") == "idle"
+    assert center.state("sensor.nc_watering") == "scheduled"
     assert center.kinds() == []
     # Met at the next due time: it activates, and stays when no longer met.
     await center.set("sensor.rain_today", "1")
@@ -331,13 +332,13 @@ async def test_scheduled_step_skips_when_conditions_are_not_met(
     assert center.state("sensor.nc_watering") == "active"
 
 
-async def test_after_last_done_skip_counts_from_the_due_time(
+async def test_after_last_done_not_met_tries_the_next_day(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
     budapest: None,
 ) -> None:
-    """A skipped after-last-done occurrence is next due one interval later."""
+    """An after-last-done occurrence not met is tried again the next day."""
     center = await load(hass, config_entry)
     await center.set("input_boolean.cleaning", "off")
     await center.add(
@@ -354,14 +355,26 @@ async def test_after_last_done_skip_counts_from_the_due_time(
     assert _fmt(center.attrs("sensor.nc_vacuum")["next_due"]) == (
         "2026-11-18 Wed 10:00"
     )
-    # The robot is cleaning at the due time: this occurrence is skipped.
+    # The robot is cleaning at the due time: not activated, due again the
+    # next day at its time (not a full interval later).
     await center.set("input_boolean.cleaning", "on")
     await _move(hass, freezer, "2026-11-18 10:00")
-    assert center.state("sensor.nc_vacuum") == "idle"
+    assert center.state("sensor.nc_vacuum") == "scheduled"
+    assert center.kinds() == []
     await center.set("input_boolean.cleaning", "off")
     assert _fmt(center.attrs("sensor.nc_vacuum")["next_due"]) == (
-        "2026-11-20 Fri 10:00"
+        "2026-11-19 Thu 10:00"
     )
+    # Not opened again on a restart.
+    assert await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    center = Center(hass, config_entry)
+    assert center.kinds() == []
+    assert _fmt(center.attrs("sensor.nc_vacuum")["next_due"]) == (
+        "2026-11-19 Thu 10:00"
+    )
+    await _move(hass, freezer, "2026-11-19 10:00")
+    assert center.state("sensor.nc_vacuum") == "active"
 
 
 async def test_after_last_donestep(
@@ -442,14 +455,15 @@ async def test_missed_while_stopped(
     await center.call("done", "sensor.nc_mixed_waste")
     assert await hass.config_entries.async_reload(config_entry.entry_id)
     await hass.async_block_till_done()
-    assert Center(hass, config_entry).state("sensor.nc_mixed_waste") == "done"
+    # Done today, due again next week: scheduled comes first.
+    assert Center(hass, config_entry).state("sensor.nc_mixed_waste") == "scheduled"
 
     # An occurrence already dismissed by Expires while stopped does not show.
     assert await hass.config_entries.async_unload(config_entry.entry_id)
     freezer.move_to(_local("2026-11-26 10:00"))
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
-    assert Center(hass, config_entry).state("sensor.nc_mixed_waste") == "idle"
+    assert Center(hass, config_entry).state("sensor.nc_mixed_waste") == "scheduled"
 
 
 async def test_expiry_survives_a_restart(
@@ -471,7 +485,7 @@ async def test_expiry_survives_a_restart(
     await hass.async_block_till_done()
     center = Center(hass, config_entry)
     await _move(hass, freezer, "2026-11-19 09:00")
-    assert center.state("sensor.nc_mixed_waste") == "idle"
+    assert center.state("sensor.nc_mixed_waste") == "scheduled"
     assert center.kinds() == ["dismissed"]
 
 
@@ -569,8 +583,10 @@ async def test_done_early(
 
     center.engine.done_early(waste, step_id)
     await hass.async_block_till_done()
-    # It counts as done today, like a card done on the day.
-    assert center.state("sensor.nc_mixed_waste") == "done"
+    # It counts as done today, like a card done on the day (the sensor says
+    # scheduled first, as the next occurrence is on the Schedule).
+    assert center.state("sensor.nc_mixed_waste") == "scheduled"
+    assert center.engine.top_card(waste) is not None
     assert center.kinds()[-1] == "done"
     done = center.engine.cards_of(waste)[0]
     assert done.status == "done"
@@ -610,7 +626,7 @@ async def test_dismiss_early_calendar(
     step_id = center.engine.step_id_of(waste, 1)
     center.engine.dismiss_early(waste, step_id)
     await hass.async_block_till_done()
-    assert center.state("sensor.nc_mixed_waste") == "idle"
+    assert center.state("sensor.nc_mixed_waste") == "scheduled"
     assert center.attrs("sensor.nc_mixed_waste")["last_done"] is None
     assert _fmt(center.attrs("sensor.nc_mixed_waste")["next_due"]) == (
         "2026-11-25 Wed 19:00"
@@ -673,7 +689,7 @@ async def test_done_and_clear_services_on_a_scheduled_step(
     center = await load(hass, config_entry)
     waste = await center.add("Mixed waste", _scheduled(WEEKLY_WASTE))
     await center.call("done", "sensor.nc_mixed_waste")
-    assert center.state("sensor.nc_mixed_waste") == "done"
+    assert center.state("sensor.nc_mixed_waste") == "scheduled"
     assert _fmt(center.attrs("sensor.nc_mixed_waste")["next_due"]) == (
         "2026-11-25 Wed 19:00"
     )
@@ -688,7 +704,7 @@ async def test_done_and_clear_services_on_a_scheduled_step(
     await _move(hass, freezer, "2026-12-02 19:00")
     assert center.state("sensor.nc_mixed_waste") == "active"
     await center.call("clear", "sensor.nc_mixed_waste")
-    assert center.state("sensor.nc_mixed_waste") == "idle"
+    assert center.state("sensor.nc_mixed_waste") == "scheduled"
     assert center.engine.has_schedule(waste, center.engine.step_id_of(waste, 1))
 
 
@@ -751,7 +767,7 @@ async def test_snooze_wins_over_a_new_occurrence(
     assert center.state("sensor.nc_plants") == "active"
 
 
-async def test_upcoming_leaves_out_steps_whose_conditions_are_not_met(
+async def test_upcoming_leaves_out_steps_whose_own_conditions_are_not_met(
     hass: HomeAssistant,
     config_entry: MockConfigEntry,
     freezer: FrozenDateTimeFactory,
@@ -807,10 +823,11 @@ async def test_upcoming_leaves_out_steps_whose_conditions_are_not_met(
     assert upcoming() == [put_out, bring]
     assert _fmt(center.attrs("sensor.nc_bin")["next_due"]) == "2026-11-19 Thu 07:00"
 
+    # An entity state decides only when it is due: the step stays.
     hass.states.async_set("input_boolean.bins", "off")
     await hass.async_block_till_done()
-    assert upcoming() == [put_out]
-    assert _fmt(center.attrs("sensor.nc_bin")["next_due"]) == "2026-11-25 Wed 19:00"
+    assert upcoming() == [put_out, bring]
+    assert _fmt(center.attrs("sensor.nc_bin")["next_due"]) == "2026-11-19 Thu 07:00"
 
 
 async def test_upcoming_checks_within_for_the_due_time(
@@ -981,10 +998,10 @@ async def test_undo_early(
     # Done early, undone from its card: not done any more.
     engine.done_early(waste, step_id)
     await hass.async_block_till_done()
-    assert center.state("sensor.nc_mixed_waste") == "done"
+    assert center.state("sensor.nc_mixed_waste") == "scheduled"
     engine.undo(waste, step_id, None)
     await hass.async_block_till_done()
-    assert center.state("sensor.nc_mixed_waste") == "idle"
+    assert center.state("sensor.nc_mixed_waste") == "scheduled"
     assert center.attrs("sensor.nc_mixed_waste")["last_done"] is None
     assert _fmt(center.attrs("sensor.nc_mixed_waste")["next_due"]) == (
         "2026-11-18 Wed 19:00"
@@ -1014,3 +1031,103 @@ async def test_undo_early(
     assert center.engine.snapshot()["notifications"][waste]["early"] == {}
     with pytest.raises(ServiceValidationError):
         center.engine.undo_early(waste, step_id)
+
+
+async def test_calendar_follows_the_schedule(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    budapest: None,
+) -> None:
+    """The calendar leaves out a skipped occurrence and moves a postponed one."""
+    center = await load(hass, config_entry)
+    waste = await center.add("Mixed waste", _scheduled(WEEKLY_WASTE))
+    step_id = center.engine.step_id_of(waste, 1)
+    start, end = _local("2026-11-16 00:00"), _local("2026-12-03 00:00")
+
+    def days() -> list[str]:
+        return [
+            _fmt(event["start"])
+            for event in center.engine.calendar_events(start, end)
+            if event["notification_id"] == waste
+        ]
+
+    assert days() == [
+        "2026-11-18 Wed 19:00",
+        "2026-11-25 Wed 19:00",
+        "2026-12-02 Wed 19:00",
+    ]
+    center.engine.dismiss_early(waste, step_id)
+    await hass.async_block_till_done()
+    assert days() == ["2026-11-25 Wed 19:00", "2026-12-02 Wed 19:00"]
+
+    # Undone, then snoozed before it is due: shown at the time it comes.
+    center.engine.undo_early(waste, step_id)
+    await hass.async_block_till_done()
+    step = center.engine.runners[waste].steps[step_id]
+    assert step.schedule is not None
+    step.schedule.postpone(_local("2026-11-20 08:00"))
+    await hass.async_block_till_done()
+    assert days() == [
+        "2026-11-20 Fri 08:00",
+        "2026-11-25 Wed 19:00",
+        "2026-12-02 Wed 19:00",
+    ]
+
+
+async def test_scheduled_step_closes_when_conditions_no_longer_met(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    budapest: None,
+) -> None:
+    """Don't activate + no longer true: opening the window closes it as done."""
+    center = await load(hass, config_entry)
+    await center.set("binary_sensor.window", "off")
+    closed = [
+        {"condition": "state", "entity_id": "binary_sensor.window", "state": "off"}
+    ]
+    await center.add(
+        "Ventilate",
+        _scheduled(
+            {"type": "calendar", "every": 1, "unit": "days", "at": "08:00"},
+            conditions=closed,
+            skip=True,
+            done_when={"activation_conditions_no_longer_true": True},
+        ),
+    )
+    await _move(hass, freezer, "2026-11-17 08:00")
+    assert center.state("sensor.nc_ventilate") == "active"
+    await center.set("binary_sensor.window", "on")
+    assert center.kinds()[-1] == "done"
+    assert center.attrs("sensor.nc_ventilate")["last_done"] is not None
+
+
+async def test_waiting_card_and_conditions_met_now(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    budapest: None,
+) -> None:
+    """Wait: an unmet entity state keeps the step on the Schedule, then waits."""
+    center = await load(hass, config_entry)
+    await center.set("switch.watering", "on")
+    idle = [{"condition": "state", "entity_id": "switch.watering", "state": "off"}]
+    nid = await center.add(
+        "Watering",
+        _scheduled(
+            {"type": "calendar", "every": 1, "unit": "days", "at": "22:00"},
+            conditions=idle,
+        ),
+    )
+    assert center.engine.upcoming(nid)[0]["met_now"] is False
+    assert center.state("sensor.nc_watering") == "upcoming"
+    await center.set("switch.watering", "off")
+    assert center.engine.upcoming(nid)[0]["met_now"] is True
+    await center.set("switch.watering", "on")
+    await _move(hass, freezer, "2026-11-16 22:00")
+    assert center.state("sensor.nc_watering") == "waiting"
+    # Waiting comes before upcoming and scheduled.
+    assert center.engine.top_card(nid) is not None
+    await center.set("switch.watering", "off")
+    assert center.state("sensor.nc_watering") == "active"

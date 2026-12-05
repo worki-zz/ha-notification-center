@@ -131,18 +131,26 @@ class _Conditions:
             return self._checker(dict(variables))
         return True
 
-    def check_untimed(self, variables: Mapping[str, Any], at: datetime) -> bool:
-        """Return whether the conditions hold at a later time, as far as known.
+    def check_ahead(self, variables: Mapping[str, Any], at: datetime) -> bool:
+        """Return whether the own conditions hold at a later time.
 
-        For a step that is due at ``at``: a Notification state's time window
-        is checked for that time; entity states as they are now; a time of
-        day, the sun or a template only when it is due (left out here).
+        For a step that is due at ``at``: Notification state (its time window
+        checked for that time) and Notification entities. Home Assistant's
+        conditions decide only when it is due, so they are left out.
         """
-        for condition in self._own:
-            if not self._engine.check_own_condition(
+        return all(
+            self._engine.check_own_condition(
                 condition, self._notification, variables, at, own_step=self._step_id
-            ):
-                return False
+            )
+            for condition in self._own
+        )
+
+    def check_untimed_now(self, variables: Mapping[str, Any]) -> bool:
+        """Return whether Home Assistant's conditions hold now, time left out.
+
+        Entity states as they are now; a time of day, the sun or a template
+        with time only when it is due.
+        """
         if self._untimed is not None:
             return self._untimed(dict(variables))
         return True
@@ -276,11 +284,12 @@ class StepRunner:
         self._hides = bool(show_when.get("hide_while_not_met", True))
         # When the activation is no longer true also closes an
         # active card when the Conditions it was activated with are not met.
+        # Scheduled steps too: Ventilate at 08:00 unless the window is open
+        # closes as done once the window opens.
         self._closes = (
             bool(self.step["done_when"].get("activation_conditions_no_longer_true"))
             and self.start_conditions is not None
             and not self.start_conditions.empty
-            and self.schedule is None
         )
         # Upcoming leaves out a scheduled step that would be skipped.
         self._follows = (
@@ -692,13 +701,23 @@ class StepRunner:
     def waits_for_conditions(self, variables: Mapping[str, Any], due: datetime) -> bool:
         """Return whether a step due later would be held back by its Conditions.
 
-        See ``_Conditions.check_untimed`` for what is checked for that time.
+        See ``_Conditions.check_ahead`` for what is checked for that time.
         """
         if not (self._hides or self.start_conditions is not None):
             return False
         if self.show_when is None or self.show_when.empty:
             return False
-        return not self.show_when.check_untimed(variables, due)
+        return not self.show_when.check_ahead(variables, due)
+
+    def conditions_met_now(self, variables: Mapping[str, Any]) -> bool:
+        """Return whether the Home Assistant conditions of a step are met now.
+
+        Time conditions are left out; the own ones are checked for the due
+        time instead (``waits_for_conditions``).
+        """
+        if self.show_when is None or self.show_when.empty:
+            return True
+        return self.show_when.check_untimed_now(variables)
 
     def skips_occurrence(self, trigger: dict[str, Any]) -> bool:
         """Return whether a scheduled occurrence is skipped: Don't activate."""

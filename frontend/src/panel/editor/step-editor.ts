@@ -907,6 +907,7 @@ export class NcStepEditor extends LitElement {
         .stepIndex=${this.stepIndex}
         .stepCount=${this.stepCount}
         .condition=${key === "condition"}
+        .scheduled=${key === "condition" && this.step?.activation.type === "schedule"}
         @value-changed=${(ev: CustomEvent<{ value: Obj }>) => {
           ev.stopPropagation();
           changed({ [key]: NOTIFICATION_STATE, options: ev.detail.value, [PINNED_STATE]: true });
@@ -1139,15 +1140,13 @@ export class NcStepEditor extends LitElement {
 
   // When the activation is no longer true has something to watch:
   // Notification entities, a State, Numeric state or Template trigger of
-  // the activation, or Conditions used at the activation of a triggered step.
+  // the activation, or Conditions used at the activation (Don't activate).
   private _startCanEnd(step: EditorStep): boolean {
     const show = step.conditions;
     if (pinnedFilled(step)) return true;
+    if (show.activate_only_while_met && show.conditions.length > 0) return true;
     if (step.activation.type !== "triggers") return false;
-    return (
-      (show.activate_only_while_met && show.conditions.length > 0) ||
-      (step.activation.triggers ?? []).some((trigger) => triggerCanEnd(trigger))
-    );
+    return (step.activation.triggers ?? []).some((trigger) => triggerCanEnd(trigger));
   }
 
   private _renderDone(step: EditorStep) {
