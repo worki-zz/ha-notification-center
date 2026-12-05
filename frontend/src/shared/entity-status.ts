@@ -17,7 +17,7 @@ export type ShowStatus = "active" | "waiting" | "snoozed" | "upcoming" | "schedu
 
 // One order everywhere (the sensor and the Details too): the first that
 // applies is the status.
-export const SHOW_STATUSES: ShowStatus[] = ["active", "waiting", "snoozed", "upcoming", "scheduled", "done", "idle"];
+export const SHOW_STATUSES: ShowStatus[] = ["active", "waiting", "snoozed", "upcoming", "done", "scheduled", "idle"];
 
 export const SHOW_STATUS_LABELS: Record<ShowStatus, string> = {
   active: "Active",
@@ -99,11 +99,11 @@ export function entityStatusOf(
   if (upcoming.length) {
     return { ...base, status: "upcoming", upcoming, color: "var(--purple-color)" };
   }
+  const done = own(["done"]);
+  if (done.length) return { ...base, status: "done", cards: done, color: "var(--green-color)" };
   if (steps.length) {
     return { ...base, status: "scheduled", upcoming: steps.slice(0, 1), color: "var(--purple-color)" };
   }
-  const done = own(["done"]);
-  if (done.length) return { ...base, status: "done", cards: done, color: "var(--green-color)" };
   return { ...base, status: "idle", color: grey };
 }
 

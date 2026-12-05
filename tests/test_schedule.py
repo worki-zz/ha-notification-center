@@ -455,8 +455,8 @@ async def test_missed_while_stopped(
     await center.call("done", "sensor.nc_mixed_waste")
     assert await hass.config_entries.async_reload(config_entry.entry_id)
     await hass.async_block_till_done()
-    # Done today, due again next week: scheduled comes first.
-    assert Center(hass, config_entry).state("sensor.nc_mixed_waste") == "scheduled"
+    # Done today comes before the next occurrence (scheduled).
+    assert Center(hass, config_entry).state("sensor.nc_mixed_waste") == "done"
 
     # An occurrence already dismissed by Expires while stopped does not show.
     assert await hass.config_entries.async_unload(config_entry.entry_id)
@@ -583,10 +583,8 @@ async def test_done_early(
 
     center.engine.done_early(waste, step_id)
     await hass.async_block_till_done()
-    # It counts as done today, like a card done on the day (the sensor says
-    # scheduled first, as the next occurrence is on the Schedule).
-    assert center.state("sensor.nc_mixed_waste") == "scheduled"
-    assert center.engine.top_card(waste) is not None
+    # It counts as done today, like a card done on the day.
+    assert center.state("sensor.nc_mixed_waste") == "done"
     assert center.kinds()[-1] == "done"
     done = center.engine.cards_of(waste)[0]
     assert done.status == "done"
@@ -689,7 +687,7 @@ async def test_done_and_clear_services_on_a_scheduled_step(
     center = await load(hass, config_entry)
     waste = await center.add("Mixed waste", _scheduled(WEEKLY_WASTE))
     await center.call("done", "sensor.nc_mixed_waste")
-    assert center.state("sensor.nc_mixed_waste") == "scheduled"
+    assert center.state("sensor.nc_mixed_waste") == "done"
     assert _fmt(center.attrs("sensor.nc_mixed_waste")["next_due"]) == (
         "2026-11-25 Wed 19:00"
     )
@@ -998,7 +996,7 @@ async def test_undo_early(
     # Done early, undone from its card: not done any more.
     engine.done_early(waste, step_id)
     await hass.async_block_till_done()
-    assert center.state("sensor.nc_mixed_waste") == "scheduled"
+    assert center.state("sensor.nc_mixed_waste") == "done"
     engine.undo(waste, step_id, None)
     await hass.async_block_till_done()
     assert center.state("sensor.nc_mixed_waste") == "scheduled"

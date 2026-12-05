@@ -183,11 +183,12 @@ export function detailsOf(store: StoreData, target: DetailsTarget): DetailsData 
   };
   let status: DetailsStatus;
   if (!notification.enabled || !step.enabled) status = "disabled";
-  // One order everywhere: an open card, then the step's next occurrence,
-  // then a card closed today.
+  // One order everywhere: an open card, the occurrence due today, a card
+  // closed today, then the next occurrence after today.
   else if (card && OPEN.includes(card.status)) status = card.status;
-  else if (upcoming) status = "upcoming";
+  else if (upcoming && dueToday(new Date(upcoming.due))) status = "upcoming";
   else if (card) status = card.status;
+  else if (upcoming) status = "upcoming";
   else status = "idle";
   const statusColor =
     status === "active"
@@ -210,6 +211,12 @@ export function detailsOf(store: StoreData, target: DetailsTarget): DetailsData 
     stepNumber: notification.steps.indexOf(step) + 1,
     steps: notification.steps.length,
   };
+}
+
+function dueToday(due: Date): boolean {
+  const end = new Date();
+  end.setHours(24, 0, 0, 0);
+  return due.getTime() < end.getTime();
 }
 
 /** A step not due yet: Upcoming when due today (as on the Overview), else Scheduled. */

@@ -192,8 +192,8 @@ class EngineQueries:
             STATE_WAITING,
             STATE_SNOOZED,
             STATE_UPCOMING,
-            STATE_SCHEDULED,
             STATE_DONE,
+            STATE_SCHEDULED,
         ):
             if state in statuses:
                 return state
