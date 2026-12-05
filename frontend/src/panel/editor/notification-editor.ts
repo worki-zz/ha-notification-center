@@ -934,7 +934,7 @@ export class NcNotificationEditor extends LitElement {
         return;
       }
       case "dismiss":
-        await this._run(() => dismissAll(this.hass!, this._sensor(), draft.steps.length));
+        await this._run(() => dismissAll(this.hass!, draft.id ?? ""));
         return;
       case "duplicate":
         if (this._dirty && !(await this._confirmLeave())) return;

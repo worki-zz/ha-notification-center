@@ -98,14 +98,8 @@ export async function runNow(
   });
 }
 
-/** Dismiss the open notifications of every step. */
-export async function dismissAll(
-  hass: HomeAssistant,
-  entityId: string | undefined,
-  steps: number,
-): Promise<void> {
-  if (!entityId) throw new Error("The notification's sensor is not there yet.");
-  for (let step = 1; step <= steps; step++) {
-    await hass.callService!(DOMAIN, "clear", { entity_id: entityId, step });
-  }
+/** Dismiss the open notifications of every step (not the scheduled ones). */
+export async function dismissAll(hass: HomeAssistant, notificationId: string): Promise<void> {
+  // Only what is open: a scheduled step keeps its next occurrence.
+  await hass.callWS({ type: `${DOMAIN}/notification/dismiss`, notification_id: notificationId });
 }

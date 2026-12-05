@@ -1129,3 +1129,31 @@ async def test_waiting_card_and_conditions_met_now(
     assert center.engine.top_card(nid) is not None
     await center.set("switch.watering", "off")
     assert center.state("sensor.nc_watering") == "active"
+
+
+async def test_dismiss_notification_keeps_the_schedule(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    budapest: None,
+    hass_ws_client: Any,
+) -> None:
+    """Dismiss notifications closes the open steps; a scheduled one keeps its date."""
+    center = await load(hass, config_entry)
+    waste = await center.add(
+        "Mixed waste", _scheduled(WEEKLY_WASTE), {"message": "Bring it back"}
+    )
+    await center.call("trigger", "sensor.nc_mixed_waste", step=2)
+    assert center.state("sensor.nc_mixed_waste") == "active"
+    ws = await hass_ws_client(hass)
+    await ws.send_json_auto_id(
+        {"type": "notification_center/notification/dismiss", "notification_id": waste}
+    )
+    response = await ws.receive_json()
+    assert response["success"], response
+    assert response["result"] == {"closed": 1}
+    await hass.async_block_till_done()
+    assert center.state("sensor.nc_mixed_waste") == "scheduled"
+    assert _fmt(center.attrs("sensor.nc_mixed_waste")["next_due"]) == (
+        "2026-11-18 Wed 19:00"
+    )

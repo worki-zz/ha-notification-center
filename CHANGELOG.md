@@ -17,6 +17,10 @@
 - **Notification badge**: *State content* also offers *Data* (the step's Data line) and *State since* (when the sensor's state last changed, *5 minutes ago*).
 - **Editor hint**: a Notification state condition *Done* with *Now* on a scheduled step says *Done counts on the day it is due; use Within for the day before.*
 
+### Fixed
+
+- **Dismiss notifications** (the menu of the Notifications list and the editor) dismisses only the open and snoozed notifications. It used to skip the next occurrence of every scheduled step that was not active (the Recycled bin jumped two weeks ahead).
+
 ## 0.8.9
 
 ### Fixed
