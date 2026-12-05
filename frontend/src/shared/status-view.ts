@@ -341,7 +341,7 @@ function channelText(ctx: StatusContext, channel: ChannelInfo, view: ChannelView
     case "mode": {
       const modes = modesOf(ctx, channel.key);
       return {
-        text: modes.length ? `Waits for the ${orList(modes)} home mode` : "Waits for another home mode",
+        text: modes.length ? `Waits for ${orList(modes)} mode` : "Waits for another home mode",
         tone: "waits",
       };
     }

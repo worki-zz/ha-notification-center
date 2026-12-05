@@ -104,7 +104,8 @@ suite instead of running everything locally.
   **dashboard notification** when true only on the Dashboard (Overview and dashboard
   cards). The two dashboard card types keep *card*. Say **Overview**, never *panel*.
 - **home mode**: the house's situation (Home, Away, Night, ...). Always "home mode" in
-  full, lowercase mid-sentence; never just "mode" or "Home".
+  full, lowercase mid-sentence; never just "mode" or "Home". Exception: after the names
+  of home modes say "mode" (*Shows in Home or Sleep mode*, *Waits for Night mode*).
 - **person state**: *At home*, *Asleep*, *Not home* (keys `home`, `sleep`, `away`).
   Never "Away" for a person. Changes: arrive home, wake up, go to sleep, leave home.
 - **Channels**: how the notification is delivered in each home mode. **Audience**: who

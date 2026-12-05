@@ -313,7 +313,7 @@ export function heldText(hass: HomeAssistant, store: StoreData, live: LiveCard, 
     const names = modeColumns(config?.modes)
       .filter((mode) => settings.modes?.includes(mode.id))
       .map((mode) => mode.name);
-    return names.length ? `Shows in ${orList(names)} home mode` : "Shows when the home mode changes";
+    return names.length ? `Shows in ${orList(names)} mode` : "Shows when the home mode changes";
   }
   // The audience: what would make the card show (arrive, wake up, ...),
   // with the names of the people who would have to do it.

@@ -131,6 +131,7 @@ def async_register(hass: HomeAssistant) -> None:
         ws_card_press,
         ws_step_done_early,
         ws_step_dismiss_early,
+        ws_notification_dismiss,
         ws_step_press_early,
         ws_card_undo,
         ws_step_undo_early,
@@ -709,6 +710,33 @@ def ws_step_done_early(
         connection.send_error(msg["id"], ERR_INVALID, str(err))
         return
     connection.send_result(msg["id"])
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/notification/dismiss",
+        vol.Required("notification_id"): str,
+        vol.Optional("step_id"): str,
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_notification_dismiss(
+    hass: HomeAssistant,
+    connection: websocket_api.ActiveConnection,
+    msg: dict[str, Any],
+) -> None:
+    """Dismiss the open notifications of every step, or of one; leave the schedule."""
+    engine = async_get_engine(hass)
+    if engine is None:
+        connection.send_error(
+            msg["id"], "not_loaded", "Notification Center is not loaded"
+        )
+        return
+    closed = engine.dismiss_open(
+        msg["notification_id"], msg.get("step_id"), connection.context(msg)
+    )
+    connection.send_result(msg["id"], {"closed": closed})
 
 
 @websocket_api.websocket_command(

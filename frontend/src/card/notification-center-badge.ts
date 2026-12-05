@@ -22,7 +22,8 @@ import {
   type EntityStatus,
   type ShowStatus,
 } from "../shared/entity-status";
-import { errorText, pressButton, tapButton } from "../shared/live";
+import { formatTime } from "../shared/format";
+import { cardData, errorText, pressButton, tapButton } from "../shared/live";
 import { subscribeStore, type StoreData } from "../shared/store";
 import type { ActionConfig, HomeAssistant } from "../shared/types";
 import { isNotificationEntity } from "./notification-center-card";
@@ -31,9 +32,9 @@ export const BADGE_TYPE = "notification-center-badge";
 const EDITOR_TYPE = "notification-center-badge-editor";
 
 /** What the state part of a badge with a notification's sensor shows. */
-export type NcStateContent = "message" | "info" | "status" | "name";
+export type NcStateContent = "message" | "info" | "data" | "status" | "last_changed" | "name";
 
-export const NC_STATE_CONTENT: NcStateContent[] = ["message", "info", "status", "name"];
+export const NC_STATE_CONTENT: NcStateContent[] = ["message", "info", "data", "status", "last_changed", "name"];
 
 export interface NotificationBadgeConfig {
   type: string;
@@ -227,8 +228,14 @@ export class NotificationCenterBadge extends LitElement {
             return statusMessage(status);
           case "info":
             return status.cards[0]?.card.info ?? "";
+          case "data":
+            return status.cards[0] ? cardData(hass, status.cards[0], this._now) : "";
           case "status":
             return statusText(hass, status, this._now);
+          case "last_changed": {
+            const stateObj = this._config?.entity ? hass.states[this._config.entity] : undefined;
+            return stateObj ? formatTime(hass, new Date(stateObj.last_changed), "relative", this._now) : "";
+          }
           case "name":
             return this._name(status);
           default:

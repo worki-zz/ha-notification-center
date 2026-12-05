@@ -362,7 +362,7 @@ export class NcSettings extends LitElement {
         return;
       }
       case "dismiss":
-        await this._run(() => dismissAll(hass, entityId, item.steps.length));
+        await this._run(() => dismissAll(hass, item.id));
         return;
       case "duplicate":
         await this._run(async () => {

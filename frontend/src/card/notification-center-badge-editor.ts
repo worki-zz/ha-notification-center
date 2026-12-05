@@ -17,7 +17,9 @@ const EDITOR_TYPE = "notification-center-badge-editor";
 const NC_CONTENT_LABELS: Record<NcStateContent, string> = {
   message: "Message",
   info: "Info line",
+  data: "Data",
   status: "Status",
+  last_changed: "State since",
   name: "Name",
 };
 
