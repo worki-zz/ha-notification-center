@@ -9,10 +9,12 @@
 - **One status order** in the sensor, the badge and the details: active, waiting, snoozed, upcoming (due today), done (today), scheduled (due after today), idle. The sensor has a new state `scheduled` (was `idle`), and the badge shows *Scheduled* with the date. The badge's and card's *Show when* offer *Waiting* and *Scheduled*; a saved list without them hides the notification in those states.
 - **Calendar** follows the Schedule: a skipped occurrence (Done or Dismiss early, Don't activate) is left out, and one snoozed before it was due shows at the time it comes.
 - **Don't activate** on an *after last done* schedule: when the conditions are not met at the due time, the step is due again the next day at its time (as after a dismissed occurrence), not a full interval later. Calendar schedules still skip that occurrence.
+- **Home mode wording**: a notification held back by its home modes reads *Shows in Home or Sleep mode* on Upcoming (was *Shows in Home or Sleep home mode*, *Shows in Home home mode* with one), and its Status says *Waits for Night mode*.
 - **Done when "When the activation is no longer true"** works on scheduled steps with *Don't activate*: the notification closes as done once its Conditions are no longer met (Ventilate at 08:00 unless the window is open: opening the window closes it).
 
 ### Added
 
+- **Notification badge**: *State content* also offers *Data* (the step's Data line) and *State since* (when the sensor's state last changed, *5 minutes ago*).
 - **Editor hint**: a Notification state condition *Done* with *Now* on a scheduled step says *Done counts on the day it is due; use Within for the day before.*
 
 ## 0.8.9
