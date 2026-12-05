@@ -38,7 +38,7 @@ export interface UpcomingFilter {
   ignoreChannels?: boolean;
 }
 
-/** One line of Upcoming: a held or snoozed card, or a scheduled step. */
+/** One line of Upcoming: a held, waiting or snoozed card, or a scheduled step. */
 export interface UpcomingEntry {
   at: number;
   key: string;
@@ -131,10 +131,29 @@ function snoozedEntries(
     .map((live) => ({ at: snoozedAt(live), key: cardKey(live.card), live }));
 }
 
+/** The cards waiting until their Conditions are met, as lines of Upcoming. */
+function waitingEntries(
+  hass: HomeAssistant,
+  store: StoreData,
+  now: number,
+  filter: UpcomingFilter,
+): UpcomingEntry[] {
+  const { config, state } = store;
+  if (!config || !state) return [];
+  return liveCards(config, state, {
+    person: personOf(hass),
+    categories: filter.categories,
+    ignoreAudience: filter.ignoreAudience,
+    statuses: ["waiting"],
+  })
+    .filter((live) => onDashboard(live.category, live.step))
+    .map((live) => ({ at: now, key: cardKey(live.card), live }));
+}
+
 /**
  * Upcoming today: the active cards the Dashboard holds back for the viewer,
- * the cards snoozed until a time today (or with no time) and the scheduled
- * steps due today, by their time.
+ * the cards waiting for their Conditions, the cards snoozed until a time
+ * today (or with no time) and the scheduled steps due today, by their time.
  */
 export function upcomingToday(
   hass: HomeAssistant,
@@ -159,6 +178,7 @@ export function upcomingToday(
       key: cardKey(live.card),
       live,
     })),
+    ...waitingEntries(hass, store, now, filter),
     ...snoozedEntries(hass, store, filter).filter((entry) => entry.at < end),
     ...scheduledSteps(hass, store, now, filter)
       .filter((item) => item.due.getTime() < end)
@@ -217,7 +237,9 @@ export function renderUpcoming(
       const until = live.card.snoozed_until;
       const when = live.held
         ? heldText(hass, store, live, now)
-        : until
+        : live.card.status === "waiting"
+          ? waitingText(store, live)
+          : until
           ? `Snoozed until ${whenOf(new Date(until)).replace(/^Tomorrow\b/, "tomorrow")}`
           : "Snoozed";
       return html`
@@ -233,6 +255,46 @@ export function renderUpcoming(
       `;
     },
   );
+}
+
+interface StoredCondition {
+  condition?: string;
+  notification?: string;
+  step?: string | number;
+  state?: string | string[];
+  not_state?: string | string[];
+}
+
+/**
+ * What a waiting card waits for: "Shows when Put out the bin is done" for
+ * one Notification state condition, else "Shows when the conditions are met".
+ */
+export function waitingText(store: StoreData, live: LiveCard): string {
+  const stored = live.step as unknown as { conditions?: { conditions?: StoredCondition[] } } | undefined;
+  const conditions = stored?.conditions?.conditions ?? [];
+  const fallback = "Shows when the conditions are met";
+  const only = conditions.length === 1 ? conditions[0] : undefined;
+  if (only?.condition !== "notification_center.notification_state" || !only.notification) return fallback;
+  const config = store.config;
+  const ref = only.notification;
+  const notification = config?.notifications.find(
+    (item) => item.id === ref || store.state?.notifications[item.id]?.entity_id === ref,
+  );
+  if (!notification) return fallback;
+  // A step of it: its own message names it best (a template does not).
+  const step =
+    typeof only.step === "number"
+      ? notification.steps[only.step - 1]
+      : only.step
+        ? stepOf(notification, only.step)
+        : undefined;
+  const message = step && !isTemplate(step.message) ? replacePlaceholders(step.message, {}) : "";
+  const name = message || notification.name;
+  const negate = only.not_state !== undefined;
+  const raw = negate ? only.not_state : only.state;
+  const states = (Array.isArray(raw) ? raw : raw ? [raw] : []).map((item) => item.toLowerCase());
+  if (!states.length) return fallback;
+  return `Shows when ${name} is ${negate ? "not " : ""}${orList(states)}`;
 }
 
 /** Why a card is held back, as the line under it says. */

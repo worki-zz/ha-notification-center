@@ -46,17 +46,21 @@ UNIQUE_ID_CALENDAR: Final = "calendar"
 # What a notification's sensor shows, most important first: with more than
 # one card, the first of these that applies is the state.
 STATE_ACTIVE: Final = "active"
-STATE_HIDDEN: Final = "hidden"
+# Open, but waiting until its Conditions are met (Wait until they are met).
+STATE_WAITING: Final = "waiting"
 STATE_SNOOZED: Final = "snoozed"
+# A scheduled step due today (``upcoming``) or after today (``scheduled``).
 STATE_UPCOMING: Final = "upcoming"
+STATE_SCHEDULED: Final = "scheduled"
 STATE_DONE: Final = "done"
 STATE_IDLE: Final = "idle"
 STATE_DISABLED: Final = "disabled"
 SENSOR_STATES: Final = (
     STATE_ACTIVE,
-    STATE_HIDDEN,
+    STATE_WAITING,
     STATE_SNOOZED,
     STATE_UPCOMING,
+    STATE_SCHEDULED,
     STATE_DONE,
     STATE_IDLE,
     STATE_DISABLED,

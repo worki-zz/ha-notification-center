@@ -3,8 +3,8 @@
 Every step of a notification has cards. A step has one card, or, with the
 Listed entities trigger, one card per entity. A card is:
 
-- **open**: it shows (state ``active``), or it is hidden while the step's
-  Conditions are not met (state ``hidden``);
+- **open**: it shows (state ``active``), or it waits while the step's
+  Conditions are not met (state ``waiting``);
 - **snoozed** until a time;
 - **closed**: done or dismissed. A done card stays until the end of
   the day, so it can be shown as done today.

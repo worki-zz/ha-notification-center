@@ -436,7 +436,7 @@ export interface CardState {
   notification_id: string;
   step_id: string;
   entity_id: string | null;
-  status: "active" | "hidden" | "snoozed" | "done" | "dismissed";
+  status: "active" | "waiting" | "snoozed" | "done" | "dismissed";
   muted?: boolean;
   since: string;
   state_since: string;
@@ -485,7 +485,9 @@ export interface NotificationState {
   last_done: string | null;
   next_due: string | null;
   // When each scheduled step is next due.
-  upcoming?: { step_id: string; due: string }[];
+  // The scheduled steps still to come; met_now false: its conditions on
+  // entity states are not met now (they decide when it is due).
+  upcoming?: { step_id: string; due: string; met_now?: boolean }[];
   // When each step last reached each state (active, done, ...), by step id.
   history?: Record<string, Record<string, string>>;
   // The steps closed early (Done or Dismiss on the Schedule) whose

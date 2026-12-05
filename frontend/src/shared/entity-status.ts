@@ -13,14 +13,18 @@ import type { HomeAssistant } from "./types";
 import { endOfToday, scheduledSteps, type Upcoming } from "./upcoming";
 
 /** The statuses "Show when the notification is" offers. */
-export type ShowStatus = "active" | "snoozed" | "upcoming" | "done" | "idle";
+export type ShowStatus = "active" | "waiting" | "snoozed" | "upcoming" | "scheduled" | "done" | "idle";
 
-export const SHOW_STATUSES: ShowStatus[] = ["active", "snoozed", "upcoming", "done", "idle"];
+// One order everywhere (the sensor and the Details too): the first that
+// applies is the status.
+export const SHOW_STATUSES: ShowStatus[] = ["active", "waiting", "snoozed", "upcoming", "done", "scheduled", "idle"];
 
 export const SHOW_STATUS_LABELS: Record<ShowStatus, string> = {
   active: "Active",
+  waiting: "Waiting",
   snoozed: "Snoozed",
   upcoming: "Upcoming",
+  scheduled: "Scheduled",
   done: "Done today",
   idle: "Idle",
 };
@@ -29,12 +33,13 @@ export interface EntityStatus {
   status: ShowStatus;
   notification: Notification;
   category?: Category;
-  // Active, snoozed or done today: its cards for the viewer.
+  // Active, waiting, snoozed or done today: its cards for the viewer.
   cards: LiveCard[];
-  // Upcoming: the steps due later today.
+  // Upcoming: the steps due later today; scheduled: the next one after today.
   upcoming: Upcoming[];
   // The CSS colour of the status, as the sensor's icon_color: active the
-  // notification's, snoozed orange, done green, the rest grey.
+  // notification's, snoozed orange, upcoming and scheduled purple, done
+  // green, the rest grey.
   color: string;
 }
 
@@ -80,19 +85,25 @@ export function entityStatusOf(
       color: cssColor(colorCss(config, notification.color ?? category?.color)) ?? grey,
     };
   }
+  const waiting = own(["waiting"]);
+  if (waiting.length) return { ...base, status: "waiting", cards: waiting, color: grey };
   const snoozed = own(["snoozed"]);
   if (snoozed.length) {
     return { ...base, status: "snoozed", cards: snoozed, color: "var(--orange-color)" };
   }
   const end = endOfToday(now);
-  const upcoming = scheduledSteps(hass, store, now, { ignoreAudience, ignoreChannels: true }).filter(
-    (item) => item.notificationId === notification.id && item.due.getTime() < end,
+  const steps = scheduledSteps(hass, store, now, { ignoreAudience, ignoreChannels: true }).filter(
+    (item) => item.notificationId === notification.id,
   );
+  const upcoming = steps.filter((item) => item.due.getTime() < end);
   if (upcoming.length) {
     return { ...base, status: "upcoming", upcoming, color: "var(--purple-color)" };
   }
   const done = own(["done"]);
   if (done.length) return { ...base, status: "done", cards: done, color: "var(--green-color)" };
+  if (steps.length) {
+    return { ...base, status: "scheduled", upcoming: steps.slice(0, 1), color: "var(--purple-color)" };
+  }
   return { ...base, status: "idle", color: grey };
 }
 
@@ -105,6 +116,8 @@ export function statusText(hass: HomeAssistant, status: EntityStatus, now: numbe
     }
     case "upcoming":
       return status.upcoming[0] ? `Shows ${formatWhen(hass, status.upcoming[0].due, now)}` : "Upcoming";
+    case "scheduled":
+      return status.upcoming[0] ? `Scheduled ${formatWhen(hass, status.upcoming[0].due, now)}` : "Scheduled";
     default:
       return SHOW_STATUS_LABELS[status.status];
   }
@@ -112,7 +125,7 @@ export function statusText(hass: HomeAssistant, status: EntityStatus, now: numbe
 
 /** The message of the status: the first card's (or step's), "+N" for more. */
 export function statusMessage(status: EntityStatus): string {
-  if (status.status === "upcoming") return status.upcoming[0]?.view.message ?? "";
+  if (status.status === "upcoming" || status.status === "scheduled") return status.upcoming[0]?.view.message ?? "";
   const first = status.cards[0]?.card.message ?? "";
   const more = status.cards.length - 1;
   return first && more > 0 ? `${first} +${more}` : first;
