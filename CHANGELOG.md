@@ -14,7 +14,7 @@
 
 ### Added
 
-- **Dismiss notifications (step 2)** in the editor's menu of a notification with several steps: dismisses only the selected step's open and snoozed notifications.
+- **Dismiss one step**: *Dismiss notifications (step 2)* in the editor's menu of a notification with several steps, and *Dismiss this step's notifications* in the step's own menu, dismiss only that step's open and snoozed notifications.
 - **Notification badge**: *State content* also offers *Data* (the step's Data line) and *State since* (when the sensor's state last changed, *5 minutes ago*).
 - **Editor hint**: a Notification state condition *Done* with *Now* on a scheduled step says *Done counts on the day it is due; use Within for the day before.*
 

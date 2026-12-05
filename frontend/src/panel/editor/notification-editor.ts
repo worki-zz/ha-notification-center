@@ -867,6 +867,13 @@ export class NcNotificationEditor extends LitElement {
             <ha-icon slot="icon" icon="mdi:list-status"></ha-icon>
             Step status
           </ha-dropdown-item>
+          <ha-dropdown-item
+            value="dismiss"
+            .disabled=${this._isNew || !this._storedStep(step.id)}
+          >
+            <ha-icon slot="icon" icon="mdi:notification-clear-all"></ha-icon>
+            Dismiss this step's notifications
+          </ha-dropdown-item>
           <ha-dropdown-item value="duplicate">
             <ha-icon slot="icon" icon="mdi:content-duplicate"></ha-icon>
             Duplicate step
@@ -994,6 +1001,13 @@ export class NcNotificationEditor extends LitElement {
         return;
       case "info":
         this._showStatus(step.id);
+        return;
+      case "dismiss":
+        // Only what is open: the step keeps its next occurrence.
+        if (step.id && draft.id) {
+          const [notificationId, stepId] = [draft.id, step.id];
+          await this._run(() => dismissAll(this.hass!, notificationId, stepId));
+        }
         return;
       case "duplicate": {
         const copy = JSON.parse(JSON.stringify(step)) as EditorStep;
