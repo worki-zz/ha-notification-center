@@ -235,6 +235,9 @@ export class NcStateForm extends LitElement {
   // A condition: Now or Within the last; a trigger has For only.
   @property({ type: Boolean }) public condition = false;
 
+  // A condition of a scheduled step: it is checked for the day it is due.
+  @property({ type: Boolean }) public scheduled = false;
+
   @property({ type: Boolean }) public disabled = false;
 
   private _emit(changes: Obj): void {
@@ -376,8 +379,9 @@ export class NcStateForm extends LitElement {
         : nothing}
       ${this.condition && !within && closed
         ? html`<div class="help">
-            Now counts only today's notifications: they are forgotten at midnight. For one done
-            yesterday evening, use Within the last.
+            ${this.scheduled && !negate && states.includes("done")
+              ? "Done counts on the day it is due; use Within for the day before."
+              : "Now counts only today's notifications: they are forgotten at midnight. For one done yesterday evening, use Within the last."}
           </div>`
         : nothing}`;
   }

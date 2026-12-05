@@ -29,7 +29,7 @@ import "../shared/notification-view";
 import { subscribeStore, type StoreData } from "../shared/store";
 import { openDetails } from "../shared/details";
 import { TemplateTexts } from "../shared/text";
-import { renderScheduled } from "../shared/upcoming";
+import { renderScheduled, waitingText } from "../shared/upcoming";
 import type { ActionConfig, HassEntity, HomeAssistant } from "../shared/types";
 import { loadDashboardElements } from "./elements";
 
@@ -276,10 +276,11 @@ export class NotificationCenterCard extends LitElement {
         @nc-icon=${() => openDetails(this, { notification: status.notification.id })}
       ></notification-center-view>`;
     }
-    if (status.status === "upcoming") {
+    if (status.status === "upcoming" || status.status === "scheduled") {
       return renderScheduled(hass, status.upcoming);
     }
     const snoozed = status.status === "snoozed";
+    const waiting = status.status === "waiting";
     const when = snoozed ? statusText(hass, status, this._now) : undefined;
     return repeat(
       status.cards,
@@ -289,8 +290,8 @@ export class NotificationCenterCard extends LitElement {
           .hass=${hass}
           .live=${live}
           .now=${this._now}
-          .when=${when}
-          .muted=${snoozed}
+          .when=${waiting ? waitingText(this._store, live) : when}
+          .muted=${snoozed || waiting}
           .interactive=${status.status !== "done"}
         ></notification-center-live-card>
       `,

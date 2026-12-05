@@ -41,9 +41,10 @@ async def test_entities_are_created(center: Center) -> None:
     assert attrs["icon"] == "mdi:bell"
     assert attrs["options"] == [
         "active",
-        "hidden",
+        "waiting",
         "snoozed",
         "upcoming",
+        "scheduled",
         "done",
         "idle",
         "disabled",
@@ -186,7 +187,7 @@ async def test_hide_while(center: Center) -> None:
         ),
     )
     await center.set("input_boolean.hot", "on")
-    assert center.state("sensor.nc_windows") == "hidden"
+    assert center.state("sensor.nc_windows") == "waiting"
     assert center.attrs("sensor.notification_center")["top_notification"] is None
     assert center.kinds() == []
 
@@ -195,7 +196,7 @@ async def test_hide_while(center: Center) -> None:
     assert center.kinds() == ["active"]
 
     await center.set("input_boolean.raining", "on")
-    assert center.state("sensor.nc_windows") == "hidden"
+    assert center.state("sensor.nc_windows") == "waiting"
 
 
 async def test_show_when_switches(center: Center) -> None:
@@ -220,7 +221,7 @@ async def test_show_when_switches(center: Center) -> None:
     await center.set("input_boolean.one", "on")
     await center.set("input_boolean.two", "on")
     assert center.state("sensor.nc_start_only") == "idle"
-    assert center.state("sensor.nc_hide_only") == "hidden"
+    assert center.state("sensor.nc_hide_only") == "waiting"
 
     await center.set("input_boolean.away", "off")
     assert center.state("sensor.nc_start_only") == "idle"
@@ -232,7 +233,7 @@ async def test_show_when_switches(center: Center) -> None:
     # Start only: the card stays when the conditions stop being met.
     await center.set("input_boolean.away", "on")
     assert center.state("sensor.nc_start_only") == "active"
-    assert center.state("sensor.nc_hide_only") == "hidden"
+    assert center.state("sensor.nc_hide_only") == "waiting"
 
 
 async def test_show_when_no_longer_met_closes(center: Center) -> None:
@@ -506,7 +507,7 @@ async def test_done_condition_checked_again_at_midnight(
     freezer.move_to("2026-11-17 00:00:00+01:00")
     async_fire_time_changed(hass, dt_util.utcnow())
     await hass.async_block_till_done()
-    assert center.state("sensor.nc_waste_check") == "hidden"
+    assert center.state("sensor.nc_waste_check") == "waiting"
 
 
 async def test_disable_and_delete(hass: HomeAssistant, center: Center) -> None:
@@ -603,12 +604,14 @@ async def test_example_config_runs(
     ]
     assert len(sensors) == 28
     # A scheduled step due later today makes its notification "upcoming";
-    # a card whose conditions fail at this time of day is "hidden".
+    # a card whose conditions fail at this time of day is "waiting"; one
+    # due after today is "scheduled".
     assert {state.state for state in sensors} <= {
         "idle",
         "active",
-        "hidden",
+        "waiting",
         "upcoming",
+        "scheduled",
         "disabled",
     }
     # Upcoming shows purple, as the status chips.
@@ -652,13 +655,13 @@ async def test_conditions_follow_notification_state(center: Center) -> None:
         ),
     )
     await center.set("input_boolean.hot", "on")
-    assert center.state("sensor.nc_watcher") == "hidden"
+    assert center.state("sensor.nc_watcher") == "waiting"
 
     await center.call("trigger", "sensor.nc_smoke")
     assert center.state("sensor.nc_watcher") == "active"
 
     await center.call("clear", "sensor.nc_smoke")
-    assert center.state("sensor.nc_watcher") == "hidden"
+    assert center.state("sensor.nc_watcher") == "waiting"
 
 
 async def test_condition_is_not_any_of_states(center: Center) -> None:
@@ -688,10 +691,10 @@ async def test_condition_is_not_any_of_states(center: Center) -> None:
     assert center.state("sensor.nc_watcher") == "active"
 
     await center.call("trigger", "sensor.nc_smoke")
-    assert center.state("sensor.nc_watcher") == "hidden"
+    assert center.state("sensor.nc_watcher") == "waiting"
 
     await center.call("snooze", "sensor.nc_smoke", duration={"hours": 1})
-    assert center.state("sensor.nc_watcher") == "hidden"
+    assert center.state("sensor.nc_watcher") == "waiting"
 
     await center.call("clear", "sensor.nc_smoke")
     assert center.state("sensor.nc_watcher") == "active"

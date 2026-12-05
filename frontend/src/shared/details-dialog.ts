@@ -43,7 +43,7 @@ import type { HomeAssistant } from "./types";
 // How often relative times are written again.
 const TICK = 30_000;
 
-const OPEN_STATUSES = ["active", "hidden", "snoozed"];
+const OPEN_STATUSES = ["active", "waiting", "snoozed"];
 
 export class NcDetailsDialog extends LitElement {
   @property({ attribute: false }) public hass?: HomeAssistant;
@@ -326,7 +326,11 @@ export class NcDetailsDialog extends LitElement {
             </ha-button>`
           : nothing}
       </div>
-      ${open ? this._renderControls(data) : data.status === "upcoming" && data.due ? this._renderEarly(data, data.due) : nothing}`;
+      ${open
+        ? this._renderControls(data)
+        : data.status === "upcoming" && data.due && !undo
+          ? this._renderEarly(data, data.due)
+          : nothing}`;
   }
 
   // The card's buttons in the order of the editor (as on the push), then Snooze.

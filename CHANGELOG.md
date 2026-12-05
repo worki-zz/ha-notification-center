@@ -1,5 +1,20 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Waiting**: a notification activated while its Conditions are not met (*Wait until they are met*) has the status *Waiting* everywhere: sensor state `waiting` (was `hidden`), the Notification details (*Waiting · The conditions are not met*), the badge and the status chip (grey). Upcoming of the Overview and of the Notification Center card lists it: *Shows when Put out the bin is done* for one Notification state condition, else *Shows when the conditions are met*. A snoozed notification that comes back while they are not met waits the same way.
+- **Upcoming and Schedule** leave out a scheduled step only when its Notification state or Notification entities conditions are not met (checked for the due time). Conditions on entity states, time or templates decide when it is due, so Garden watering stays on the Schedule while the watering runs; its details say *Conditions not met now*.
+- **One status order** in the sensor, the badge and the details: active, waiting, snoozed, upcoming (due today), done (today), scheduled (due after today), idle. The sensor has a new state `scheduled` (was `idle`), and the badge shows *Scheduled* with the date. The badge's and card's *Show when* offer *Waiting* and *Scheduled*; a saved list without them hides the notification in those states.
+- **Calendar** follows the Schedule: a skipped occurrence (Done or Dismiss early, Don't activate) is left out, and one snoozed before it was due shows at the time it comes.
+- **Don't activate** on an *after last done* schedule: when the conditions are not met at the due time, the step is due again the next day at its time (as after a dismissed occurrence), not a full interval later. Calendar schedules still skip that occurrence.
+- **Done when "When the activation is no longer true"** works on scheduled steps with *Don't activate*: the notification closes as done once its Conditions are no longer met (Ventilate at 08:00 unless the window is open: opening the window closes it).
+
+### Added
+
+- **Editor hint**: a Notification state condition *Done* with *Now* on a scheduled step says *Done counts on the day it is due; use Within for the day before.*
+
 ## 0.8.9
 
 ### Fixed

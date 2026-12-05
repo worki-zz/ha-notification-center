@@ -19,8 +19,8 @@ from .const import (
     CLOSED_DISMISSED,
     SOURCE_TRIGGER,
     STATE_ACTIVE,
-    STATE_HIDDEN,
     STATE_SNOOZED,
+    STATE_WAITING,
 )
 
 if TYPE_CHECKING:
@@ -111,7 +111,7 @@ class Card:
     def status(self) -> str:
         """Return the state of the card, including how it closed."""
         if self.phase == PHASE_OPEN:
-            return STATE_HIDDEN if self.hidden else STATE_ACTIVE
+            return STATE_WAITING if self.hidden else STATE_ACTIVE
         if self.phase == PHASE_SNOOZED:
             return STATE_SNOOZED
         return self.closed_reason or CLOSED_DISMISSED

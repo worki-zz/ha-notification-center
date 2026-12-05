@@ -15,9 +15,10 @@
       "notification": {
         "state": {
           "active": "Active",
-          "hidden": "Hidden",
+          "waiting": "Waiting",
           "snoozed": "Snoozed",
           "upcoming": "Upcoming",
+          "scheduled": "Scheduled",
           "done": "Done",
           "idle": "Idle",
           "disabled": "Disabled"
