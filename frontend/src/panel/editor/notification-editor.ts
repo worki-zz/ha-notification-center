@@ -8,10 +8,23 @@ import { sleepersOf } from "../channel-helpers";
 import { customElement, property, state } from "lit/decorators.js";
 import { keyed } from "lit/directives/keyed.js";
 
-import { DOMAIN, type CardState, type Notification, type NotificationCenterConfig, type StateMessage, colorCss, sortedCategories } from "../../shared/config";
+import {
+  DOMAIN,
+  type CardState,
+  type Notification,
+  type NotificationCenterConfig,
+  type StateMessage,
+  colorCss,
+  sortedCategories,
+} from "../../shared/config";
 import { cssColor } from "../../shared/format";
 import { errorTarget, errorWithPlace } from "./error-target";
-import { cardData, categoryOf, errorText, liveButtons } from "../../shared/live";
+import {
+  cardData,
+  categoryOf,
+  errorText,
+  liveButtons,
+} from "../../shared/live";
 import "../../shared/notification-view";
 import type { NotificationViewData } from "../../shared/notification-view";
 import { isTemplate, plainPlaceholders } from "../../shared/text";
@@ -21,13 +34,31 @@ import { confirmDialog } from "../confirm";
 import { LeaveGuard } from "../leave-guard";
 import { type FieldOptions, field, iconSelect, subpageTitle } from "../fields";
 import { renderStatus, statusOf } from "../status";
-import { dismissAll, openMoreInfo, renderNotificationMenu, runNow } from "../notification-menu";
+import {
+  dismissAll,
+  openMoreInfo,
+  renderNotificationMenu,
+  runNow,
+} from "../notification-menu";
 import { BLOCK_INTROS, block } from "./block";
 import "./group-dialog";
 import "../../shared/details-dialog";
 import { openDetails } from "../../shared/details";
 import { ACTION_SLOT_STYLES } from "./action-slots";
-import { type EditorNotification, type EditorStep, buttonsWithEntityActions, detachCategoryButtons, newId, listedEntities, newNotification, newStep, prefillPinned, stepLabel, toEditor, toSaved } from "./model";
+import {
+  type EditorNotification,
+  type EditorStep,
+  buttonsWithEntityActions,
+  detachCategoryButtons,
+  newId,
+  listedEntities,
+  newNotification,
+  newStep,
+  prefillPinned,
+  stepLabel,
+  toEditor,
+  toSaved,
+} from "./model";
 import "./entities-block";
 import "./step-editor";
 import { NOTIFICATION_EDITOR_STYLES } from "./notification-editor.styles";
@@ -76,7 +107,6 @@ export class NcNotificationEditor extends LitElement {
 
   @state() private _preview: PreviewText[] = [];
 
-
   // The draft as it was loaded or saved, to tell whether it changed.
   private _original = "";
 
@@ -111,35 +141,50 @@ export class NcNotificationEditor extends LitElement {
   }
 
   private _storedItem(): Notification | undefined {
-    return this.config?.notifications.find((item) => item.id === this.notificationId);
+    return this.config?.notifications.find(
+      (item) => item.id === this.notificationId,
+    );
   }
 
   private _storedStep(stepId: string | undefined) {
-    return stepId ? this._storedItem()?.steps.find((item) => item.id === stepId) : undefined;
+    return stepId
+      ? this._storedItem()?.steps.find((item) => item.id === stepId)
+      : undefined;
   }
 
   // The Status of the saved notification, or of one of its steps.
   private _showStatus(stepId?: string): void {
     const stored = this._storedItem();
     if (!stored) return;
-    openDetails(this, { notification: stored.id, step: stepId, view: "status" });
+    openDetails(this, {
+      notification: stored.id,
+      step: stepId,
+      view: "status",
+    });
   }
 
   protected override willUpdate(changed: PropertyValues): void {
     setEntitiesResolver(this._entitiesOfSensor);
     setStepsResolver(this._stepsOfSensor);
-    if (changed.has("notificationId") && this._loadedFor !== this.notificationId) {
+    if (
+      changed.has("notificationId") &&
+      this._loadedFor !== this.notificationId
+    ) {
       this._draft = undefined;
       this._yaml = undefined;
     }
     if (!this.config || !this.state) return;
     if (!this._draft) {
       this._load();
-    } else if (!this._isNew && (changed.has("config") || changed.has("state"))) {
+    } else if (
+      !this._isNew &&
+      (changed.has("config") || changed.has("state"))
+    ) {
       // Changed somewhere else (the list, another browser): follow it when
       // nothing was changed here.
       const stored = this._storedItem();
-      if (stored && JSON.stringify(stored) !== this._stored && !this._dirty) this._load();
+      if (stored && JSON.stringify(stored) !== this._stored && !this._dirty)
+        this._load();
     }
     if (this._draft) this._schedulePreview();
   }
@@ -150,7 +195,9 @@ export class NcNotificationEditor extends LitElement {
     this._redo = [];
     this._error = undefined;
     if (this._isNew) {
-      const general = this.config!.categories.find((item) => item.id === "general");
+      const general = this.config!.categories.find(
+        (item) => item.id === "general",
+      );
       this._draft = newNotification(general);
       this._stored = "";
       this._original = JSON.stringify(this._draft);
@@ -179,7 +226,9 @@ export class NcNotificationEditor extends LitElement {
 
   private _set(draft: EditorNotification): void {
     if (this._draft) {
-      this._undo = [...this._undo, JSON.stringify(this._draft)].slice(-MAX_UNDO);
+      this._undo = [...this._undo, JSON.stringify(this._draft)].slice(
+        -MAX_UNDO,
+      );
       this._redo = [];
     }
     this._draft = draft;
@@ -188,7 +237,11 @@ export class NcNotificationEditor extends LitElement {
   private _change(changes: Partial<EditorNotification>): void {
     let draft = { ...this._draft!, ...changes };
     // Before the first save, on-off entities fill in the start.
-    if (this._isNew && this.hass && ("entities" in changes || "entity_groups" in changes)) {
+    if (
+      this._isNew &&
+      this.hass &&
+      ("entities" in changes || "entity_groups" in changes)
+    ) {
       draft = prefillPinned(this.hass, draft);
     }
     this._set(draft);
@@ -207,7 +260,14 @@ export class NcNotificationEditor extends LitElement {
     const stored = this.config.notifications.find((item) => item.id === id);
     if (!stored) return [];
     const all = this.config.notifications as unknown as EditorNotification[];
-    return listedEntities(hass, toEditor(stored as unknown as EditorNotification, all, this.state.notifications));
+    return listedEntities(
+      hass,
+      toEditor(
+        stored as unknown as EditorNotification,
+        all,
+        this.state.notifications,
+      ),
+    );
   };
 
   // The steps of a notification by its sensor ("" or this one's: the
@@ -220,7 +280,9 @@ export class NcNotificationEditor extends LitElement {
       ([, item]) => item.entity_id === sensor,
     )?.[0];
     const stored = this.config?.notifications.find((item) => item.id === id);
-    return stored?.steps.map((step, index) => stepLabel(step as { message?: string }, index));
+    return stored?.steps.map((step, index) =>
+      stepLabel(step as { message?: string }, index),
+    );
   };
 
   private _changeStep(index: number, step: EditorStep): void {
@@ -259,7 +321,9 @@ export class NcNotificationEditor extends LitElement {
       .some(
         (node) =>
           node instanceof HTMLElement &&
-          (node.tagName === "INPUT" || node.tagName === "TEXTAREA" || node.isContentEditable),
+          (node.tagName === "INPUT" ||
+            node.tagName === "TEXTAREA" ||
+            node.isContentEditable),
       );
     if (inField) return;
     ev.preventDefault();
@@ -286,7 +350,8 @@ export class NcNotificationEditor extends LitElement {
     if (!step || !this.hass) return;
     const entity = listedEntities(this.hass, draft)[0] ?? null;
     // Without an entity the placeholders read as words: {Area} as Area.
-    const plain = (text: string | null) => (text && !entity ? plainPlaceholders(text) : text);
+    const plain = (text: string | null) =>
+      text && !entity ? plainPlaceholders(text) : text;
     const texts = [
       plain(step.message),
       plain(step.info ?? null),
@@ -349,7 +414,10 @@ export class NcNotificationEditor extends LitElement {
     return {
       label: draft.name || "New notification",
       data: cardData(hass, live),
-      message: (message?.text ?? (isTemplate(step.message) ? "" : plainPlaceholders(step.message))) || "Message",
+      message:
+        (message?.text ??
+          (isTemplate(step.message) ? "" : plainPlaceholders(step.message))) ||
+        "Message",
       info: info?.text ?? step.info ?? undefined,
       icon,
       stateObj: icon || !entity ? undefined : hass.states[entity],
@@ -363,17 +431,20 @@ export class NcNotificationEditor extends LitElement {
 
   protected override render() {
     const draft = this._draft;
-    const title = draft ? draft.name || (this._isNew ? "New notification" : "") : "Notification";
+    const title = draft
+      ? draft.name || (this._isNew ? "New notification" : "")
+      : "Notification";
     return html`
       <hass-subpage
         .hass=${this.hass}
         .narrow=${this.narrow}
         .backCallback=${() => void this._back()}
       >
-        ${subpageTitle(title)}
-        ${draft ? this._renderToolbar(draft) : nothing}
+        ${subpageTitle(title)} ${draft ? this._renderToolbar(draft) : nothing}
         <div class="content">
-          ${this._error ? html`<ha-alert alert-type="error">${this._error}</ha-alert>` : nothing}
+          ${this._error
+            ? html`<ha-alert alert-type="error">${this._error}</ha-alert>`
+            : nothing}
           ${draft ? this._renderEditor(draft) : nothing}
         </div>
         ${draft
@@ -393,7 +464,10 @@ export class NcNotificationEditor extends LitElement {
   }
 
   private _renderToolbar(draft: EditorNotification) {
-    const status = statusOf(draft, this._isNew ? undefined : this.state?.notifications[draft.id ?? ""]);
+    const status = statusOf(
+      draft,
+      this._isNew ? undefined : this.state?.notifications[draft.id ?? ""],
+    );
     return html`
       <div slot="toolbar-icon" class="toolbar">
         ${status && !this._isNew
@@ -419,7 +493,9 @@ export class NcNotificationEditor extends LitElement {
               >
                 <ha-icon icon="mdi:undo"></ha-icon>
               </ha-icon-button>
-              <ha-tooltip for="undo" placement="bottom">Undo (Ctrl+Z)</ha-tooltip>
+              <ha-tooltip for="undo" placement="bottom"
+                >Undo (Ctrl+Z)</ha-tooltip
+              >
               <ha-icon-button
                 id="redo"
                 .label=${"Redo"}
@@ -428,13 +504,18 @@ export class NcNotificationEditor extends LitElement {
               >
                 <ha-icon icon="mdi:redo"></ha-icon>
               </ha-icon-button>
-              <ha-tooltip for="redo" placement="bottom">Redo (Ctrl+Y)</ha-tooltip>`}
+              <ha-tooltip for="redo" placement="bottom"
+                >Redo (Ctrl+Y)</ha-tooltip
+              >`}
         <ha-switch
           id="enabled"
           .checked=${draft.enabled}
-          @change=${(ev: Event) => this._setEnabled((ev.target as HTMLInputElement).checked)}
+          @change=${(ev: Event) =>
+            this._setEnabled((ev.target as HTMLInputElement).checked)}
         ></ha-switch>
-        <ha-tooltip for="enabled" placement="bottom">${draft.enabled ? "Enabled" : "Disabled"}</ha-tooltip>
+        <ha-tooltip for="enabled" placement="bottom"
+          >${draft.enabled ? "Enabled" : "Disabled"}</ha-tooltip
+        >
         ${this._renderMenu(draft)}
       </div>
     `;
@@ -473,14 +554,20 @@ export class NcNotificationEditor extends LitElement {
     const view = this._previewView();
     const count = this.hass ? listedEntities(this.hass, draft).length : 0;
     const preview = view
-      ? html`<notification-center-view class="preview" .hass=${this.hass} .view=${view}></notification-center-view>`
+      ? html`<notification-center-view
+          class="preview"
+          .hass=${this.hass}
+          .view=${view}
+        ></notification-center-view>`
       : nothing;
     if (this._yaml) {
       const yaml = this._yaml;
       return html`
         ${preview}
         <ha-card outlined class="yaml">
-          ${yaml.error ? html`<ha-alert alert-type="error">${yaml.error}</ha-alert>` : nothing}
+          ${yaml.error
+            ? html`<ha-alert alert-type="error">${yaml.error}</ha-alert>`
+            : nothing}
           ${keyed(
             yaml.value,
             html`<ha-yaml-editor
@@ -494,14 +581,25 @@ export class NcNotificationEditor extends LitElement {
     }
     return html`
       ${preview}
-      ${this._panel("settings", "mdi:cog-outline", "Settings", undefined, () => this._renderSettings(draft))}
-      ${this._panel("entities", "mdi:format-list-checks", "Entities", count, () => html`<nc-entities-block
-          .hass=${this.hass}
-          .narrow=${this.narrow}
-          .draft=${draft}
-          .category=${this._category()}
-          @entities-changed=${(ev: CustomEvent<Partial<EditorNotification>>) => this._change(ev.detail)}
-        ></nc-entities-block>`)}
+      ${this._panel("settings", "mdi:cog-outline", "Settings", undefined, () =>
+        this._renderSettings(draft),
+      )}
+      ${this._panel(
+        "entities",
+        "mdi:format-list-checks",
+        "Entities",
+        count,
+        () =>
+          html`<nc-entities-block
+            .hass=${this.hass}
+            .narrow=${this.narrow}
+            .draft=${draft}
+            .category=${this._category()}
+            @entities-changed=${(
+              ev: CustomEvent<Partial<EditorNotification>>,
+            ) => this._change(ev.detail)}
+          ></nc-entities-block>`,
+      )}
       ${this._renderSteps(draft)}
     `;
   }
@@ -511,7 +609,9 @@ export class NcNotificationEditor extends LitElement {
     return toSaved(draft);
   }
 
-  private _yamlChanged(ev: CustomEvent<{ value: unknown; isValid: boolean }>): void {
+  private _yamlChanged(
+    ev: CustomEvent<{ value: unknown; isValid: boolean }>,
+  ): void {
     ev.stopPropagation();
     const yaml = this._yaml;
     if (!yaml || !this._draft) return;
@@ -522,7 +622,12 @@ export class NcNotificationEditor extends LitElement {
         ? "The notification has to be a mapping."
         : !Array.isArray(value.steps) || !value.steps.length
           ? "The notification needs at least one step (steps)."
-          : value.steps.some((step) => !step || typeof step !== "object" || typeof step.message !== "string")
+          : value.steps.some(
+                (step) =>
+                  !step ||
+                  typeof step !== "object" ||
+                  typeof step.message !== "string",
+              )
             ? "Every step needs a message."
             : undefined;
     if (error) {
@@ -536,7 +641,11 @@ export class NcNotificationEditor extends LitElement {
     copy.enabled ??= true;
     for (const step of copy.steps) {
       step.buttons ??= [];
-      step.activation ??= { type: "triggers", triggers: [], actions: { entity_action: false, ha_actions: [] } };
+      step.activation ??= {
+        type: "triggers",
+        triggers: [],
+        actions: { entity_action: false, ha_actions: [] },
+      };
       step.activation.triggers ??= [];
     }
     this._set(
@@ -581,11 +690,8 @@ export class NcNotificationEditor extends LitElement {
     const category = categoryOf(this.config!, draft as unknown as Notification);
     return html`<div class="block">
       <div class="row three">
-        ${this._selector(
-          { text: {} },
-          draft.name,
-          "Name",
-          (value) => this._change({ name: (value as string) ?? "" }),
+        ${this._selector({ text: {} }, draft.name, "Name", (value) =>
+          this._change({ name: (value as string) ?? "" }),
         )}
         ${iconSelect(
           draft.category,
@@ -605,23 +711,37 @@ export class NcNotificationEditor extends LitElement {
         )}
       </div>
       <div class="row three">
-        ${colorField(this.hass, this.config, draft.color, (value) => this._change({ color: value }), category?.color)}
+        ${colorField(
+          this.hass,
+          this.config,
+          draft.color,
+          (value) => this._change({ color: value }),
+          category?.color,
+        )}
         ${highlightField(
           draft.highlight ?? undefined,
           category?.highlight ?? "none",
           (value) => this._change({ highlight: value ?? null }),
         )}
         ${this.config!.speakers.length
-          ? chimeField(this.config, draft.chime, category?.chime ?? null, (value) => this._change({ chime: value }), {
-              inherits: true,
-            })
+          ? chimeField(
+              this.config,
+              draft.chime,
+              category?.chime ?? null,
+              (value) => this._change({ chime: value }),
+              {
+                inherits: true,
+              },
+            )
           : nothing}
       </div>
     </div>`;
   }
 
   private _category() {
-    return this._draft ? categoryOf(this.config!, this._draft as unknown as Notification) : undefined;
+    return this._draft
+      ? categoryOf(this.config!, this._draft as unknown as Notification)
+      : undefined;
   }
 
   // Another category: its buttons are inherited from now on. The old
@@ -651,13 +771,21 @@ export class NcNotificationEditor extends LitElement {
   private _renderSteps(draft: EditorNotification) {
     const index = Math.min(this._step, draft.steps.length - 1);
     const step = draft.steps[index];
-    const stored = this._storedItem()?.steps.find((item) => item.id === step.id);
+    const stored = this._storedItem()?.steps.find(
+      (item) => item.id === step.id,
+    );
     const savedStep =
       !!stored &&
-      JSON.stringify((stored as unknown as EditorStep).activation?.schedule ?? null) ===
-        JSON.stringify(step.activation.type === "schedule" ? step.activation.schedule : null);
+      JSON.stringify(
+        (stored as unknown as EditorStep).activation?.schedule ?? null,
+      ) ===
+        JSON.stringify(
+          step.activation.type === "schedule" ? step.activation.schedule : null,
+        );
     const expanded = new Set(
-      [...this._expanded].filter((key) => key.startsWith("step:")).map((key) => key.slice(5)),
+      [...this._expanded]
+        .filter((key) => key.startsWith("step:"))
+        .map((key) => key.slice(5)),
     );
     const count = draft.steps.length;
     // The steps with an active card now: their number is green.
@@ -677,19 +805,27 @@ export class NcNotificationEditor extends LitElement {
           }}
         >
           ${draft.steps.map(
-            (item, i) => html`<ha-tab-group-tab
-              slot="nav"
-              panel=${String(i)}
-              .active=${i === index}
-              class="${item.enabled ? "" : "off"} ${item.id && live.has(item.id) ? "live" : ""}"
-            >
-              ${count > 1
-                ? html`<span class="step-number">${i + 1}</span>`
-                : item.id && live.has(item.id)
-                  ? html`<ha-icon class="live-dot" icon="mdi:circle-medium" title="Active"></ha-icon>`
-                  : nothing}
-              <span class="step-label">${stepLabel(item, i)}</span>
-            </ha-tab-group-tab>`,
+            (item, i) =>
+              html`<ha-tab-group-tab
+                slot="nav"
+                panel=${String(i)}
+                .active=${i === index}
+                class="${item.enabled ? "" : "off"} ${item.id &&
+                live.has(item.id)
+                  ? "live"
+                  : ""}"
+              >
+                ${count > 1
+                  ? html`<span class="step-number">${i + 1}</span>`
+                  : item.id && live.has(item.id)
+                    ? html`<ha-icon
+                        class="live-dot"
+                        icon="mdi:circle-medium"
+                        title="Active"
+                      ></ha-icon>`
+                    : nothing}
+                <span class="step-label">${stepLabel(item, i)}</span>
+              </ha-tab-group-tab>`,
           )}
         </ha-tab-group>
         <span class="spacer"></span>
@@ -697,19 +833,37 @@ export class NcNotificationEditor extends LitElement {
           <ha-icon slot="start" icon="mdi:plus"></ha-icon>
           Add step
         </ha-button>
-        <ha-dropdown @wa-select=${(ev: CustomEvent<{ item: { value: string } }>) => this._stepMenu(ev.detail.item.value)}>
+        <ha-dropdown
+          @wa-select=${(ev: CustomEvent<{ item: { value: string } }>) =>
+            this._stepMenu(ev.detail.item.value)}
+        >
           <ha-icon-button slot="trigger" .label=${"Step menu"}>
             <ha-icon icon="mdi:dots-vertical"></ha-icon>
           </ha-icon-button>
-          <ha-dropdown-item value="run_me" .disabled=${this._isNew || this._dirty || !draft.enabled || !step.enabled}>
+          <ha-dropdown-item
+            value="run_me"
+            .disabled=${this._isNew ||
+            this._dirty ||
+            !draft.enabled ||
+            !step.enabled}
+          >
             <ha-icon slot="icon" icon="mdi:play"></ha-icon>
             Run this step for me
           </ha-dropdown-item>
-          <ha-dropdown-item value="run" .disabled=${this._isNew || this._dirty || !draft.enabled || !step.enabled}>
+          <ha-dropdown-item
+            value="run"
+            .disabled=${this._isNew ||
+            this._dirty ||
+            !draft.enabled ||
+            !step.enabled}
+          >
             <ha-icon slot="icon" icon="mdi:play"></ha-icon>
             Run this step for everyone
           </ha-dropdown-item>
-          <ha-dropdown-item value="info" .disabled=${this._isNew || !this._storedStep(step.id)}>
+          <ha-dropdown-item
+            value="info"
+            .disabled=${this._isNew || !this._storedStep(step.id)}
+          >
             <ha-icon slot="icon" icon="mdi:list-status"></ha-icon>
             Step status
           </ha-dropdown-item>
@@ -736,7 +890,9 @@ export class NcNotificationEditor extends LitElement {
           <ha-dropdown-item value="toggle">
             <ha-icon
               slot="icon"
-              .icon=${step.enabled ? "mdi:stop-circle-outline" : "mdi:play-circle-outline"}
+              .icon=${step.enabled
+                ? "mdi:stop-circle-outline"
+                : "mdi:play-circle-outline"}
             ></ha-icon>
             ${step.enabled ? "Disable step" : "Enable step"}
           </ha-dropdown-item>
@@ -753,7 +909,12 @@ export class NcNotificationEditor extends LitElement {
           ? nothing
           : html`<ha-alert alert-type="info">
               This step is disabled.
-              <ha-button slot="action" appearance="plain" size="s" @click=${() => this._stepMenu("toggle")}>
+              <ha-button
+                slot="action"
+                appearance="plain"
+                size="s"
+                @click=${() => this._stepMenu("toggle")}
+              >
                 Enable
               </ha-button>
             </ha-alert>`}
@@ -780,8 +941,9 @@ export class NcNotificationEditor extends LitElement {
             ev.stopPropagation();
             this._changeStep(index, ev.detail.value);
           }}
-          @block-toggled=${(ev: CustomEvent<{ block: string; expanded: boolean }>) =>
-            this._toggle(`step:${ev.detail.block}`, ev.detail.expanded)}
+          @block-toggled=${(
+            ev: CustomEvent<{ block: string; expanded: boolean }>,
+          ) => this._toggle(`step:${ev.detail.block}`, ev.detail.expanded)}
         ></nc-step-editor>
       </div>
     </div>`;
@@ -795,13 +957,22 @@ export class NcNotificationEditor extends LitElement {
 
   // An optional block of the step in its menu, ticked while it is on; a
   // block that is off but holds something shows how much.
-  private _blockItem(step: EditorStep, key: "snooze_when" | "mute_when", name: string) {
+  private _blockItem(
+    step: EditorStep,
+    key: "snooze_when" | "mute_when",
+    name: string,
+  ) {
     const block = step[key];
-    const held = block.triggers.length + (block.actions.entity_action ? 1 : 0) + block.actions.ha_actions.length;
+    const held =
+      block.triggers.length +
+      (block.actions.entity_action ? 1 : 0) +
+      block.actions.ha_actions.length;
     return html`<ha-dropdown-item value=${key}>
       <ha-icon
         slot="icon"
-        .icon=${block.enabled ? "mdi:checkbox-marked" : "mdi:checkbox-blank-outline"}
+        .icon=${block.enabled
+          ? "mdi:checkbox-marked"
+          : "mdi:checkbox-blank-outline"}
       ></ha-icon>
       ${name}${!block.enabled && held ? ` · ${held}` : ""}
     </ha-dropdown-item>`;
@@ -817,7 +988,9 @@ export class NcNotificationEditor extends LitElement {
         await this._run(() => this._call("trigger", { step: index + 1 }));
         return;
       case "run_me":
-        await this._run(() => this._call("trigger", { step: index + 1, only_me: true }));
+        await this._run(() =>
+          this._call("trigger", { step: index + 1, only_me: true }),
+        );
         return;
       case "info":
         this._showStatus(step.id);
@@ -827,7 +1000,9 @@ export class NcNotificationEditor extends LitElement {
         copy.id = newId();
         // A category's custom button is linked by its id: it keeps it.
         const linked = new Set(
-          (this._category()?.buttons ?? []).filter((b) => b.type === "custom").map((b) => b.id),
+          (this._category()?.buttons ?? [])
+            .filter((b) => b.type === "custom")
+            .map((b) => b.id),
         );
         copy.buttons = copy.buttons.map((button) =>
           linked.has(button.id) ? { ...button } : { ...button, id: newId() },
@@ -855,7 +1030,11 @@ export class NcNotificationEditor extends LitElement {
         const on = !step[action].enabled;
         steps[index] = { ...step, [action]: { ...step[action], enabled: on } };
         this._change({ steps });
-        if (on) this._toggle(`step:${action === "snooze_when" ? "snooze" : "mute"}`, true);
+        if (on)
+          this._toggle(
+            `step:${action === "snooze_when" ? "snooze" : "mute"}`,
+            true,
+          );
         return;
       }
       case "delete":
@@ -878,13 +1057,22 @@ export class NcNotificationEditor extends LitElement {
   // -- Actions ---------------------------------------------------------------
 
   private _sensor(): string | undefined {
-    return this.state?.notifications[this._draft?.id ?? ""]?.entity_id ?? undefined;
+    return (
+      this.state?.notifications[this._draft?.id ?? ""]?.entity_id ?? undefined
+    );
   }
 
-  private async _call(service: string, data: Record<string, unknown> = {}): Promise<void> {
+  private async _call(
+    service: string,
+    data: Record<string, unknown> = {},
+  ): Promise<void> {
     const entityId = this._sensor();
-    if (!entityId) throw new Error("The notification's sensor is not there yet.");
-    await this.hass!.callService!(DOMAIN, service, { entity_id: entityId, ...data });
+    if (!entityId)
+      throw new Error("The notification's sensor is not there yet.");
+    await this.hass!.callService!(DOMAIN, service, {
+      entity_id: entityId,
+      ...data,
+    });
   }
 
   private async _setEnabled(enabled: boolean): Promise<void> {
@@ -906,7 +1094,9 @@ export class NcNotificationEditor extends LitElement {
     });
   }
 
-  private async _menu(ev: CustomEvent<{ item: { value: string } }>): Promise<void> {
+  private async _menu(
+    ev: CustomEvent<{ item: { value: string } }>,
+  ): Promise<void> {
     const draft = this._draft!;
     switch (ev.detail.item.value) {
       case "undo":
@@ -930,12 +1120,21 @@ export class NcNotificationEditor extends LitElement {
       case "run":
       case "run_me": {
         const onlyMe = ev.detail.item.value === "run_me";
-        await this._run(() => runNow(this.hass!, this._sensor(), this._step + 1, onlyMe));
+        await this._run(() =>
+          runNow(this.hass!, this._sensor(), this._step + 1, onlyMe),
+        );
         return;
       }
       case "dismiss":
         await this._run(() => dismissAll(this.hass!, draft.id ?? ""));
         return;
+      case "dismiss_step": {
+        // A step without an id is not saved yet: nothing of it is open.
+        const stepId = draft.steps[this._step]?.id;
+        if (stepId)
+          await this._run(() => dismissAll(this.hass!, draft.id ?? "", stepId));
+        return;
+      }
       case "duplicate":
         if (this._dirty && !(await this._confirmLeave())) return;
         await this._run(async () => {
@@ -949,7 +1148,9 @@ export class NcNotificationEditor extends LitElement {
             enabled: false,
           });
           this._original = JSON.stringify(this._draft);
-          await this._guard.navigate(`${this.base}/settings/notifications/${copy.id}`);
+          await this._guard.navigate(
+            `${this.base}/settings/notifications/${copy.id}`,
+          );
         });
         return;
       case "toggle":
@@ -1003,7 +1204,9 @@ export class NcNotificationEditor extends LitElement {
             data,
           });
       const notifications = [
-        ...(this.config?.notifications ?? []).filter((other) => other.id !== item.id),
+        ...(this.config?.notifications ?? []).filter(
+          (other) => other.id !== item.id,
+        ),
         item,
       ];
       this._stored = JSON.stringify(item);
@@ -1015,7 +1218,10 @@ export class NcNotificationEditor extends LitElement {
       this._original = JSON.stringify(this._draft);
       if (this._isNew) {
         this._loadedFor = item.id;
-        await this._guard.navigate(`${this.base}/settings/notifications/${item.id}`, true);
+        await this._guard.navigate(
+          `${this.base}/settings/notifications/${item.id}`,
+          true,
+        );
       }
     } catch (err) {
       const text = errorText(err);

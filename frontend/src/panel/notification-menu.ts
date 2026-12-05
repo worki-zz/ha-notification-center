@@ -1,6 +1,7 @@
 // The ... menu of a notification, the same in the Notifications list and
 // in the editor's header: More info, Status, Run now for me, Run now for
-// everyone, Dismiss notifications, Duplicate, (the editor's YAML switch),
+// everyone, Dismiss notifications (in the editor of several steps also
+// of the selected step), Duplicate, (the editor's YAML switch),
 // then Disable and Delete under a line.
 
 import { html, nothing } from "lit";
@@ -45,6 +46,12 @@ export function renderNotificationMenu(menu: NotificationMenu) {
       <ha-icon slot="icon" icon="mdi:notification-clear-all"></ha-icon>
       Dismiss notifications
     </ha-dropdown-item>
+    ${step
+      ? html`<ha-dropdown-item value="dismiss_step" .disabled=${!menu.saved}>
+          <ha-icon slot="icon" icon="mdi:notification-clear-all"></ha-icon>
+          Dismiss notifications${step}
+        </ha-dropdown-item>`
+      : nothing}
     <ha-dropdown-item value="duplicate" .disabled=${!menu.saved}>
       <ha-icon slot="icon" icon="mdi:content-duplicate"></ha-icon>
       Duplicate
@@ -64,7 +71,9 @@ export function renderNotificationMenu(menu: NotificationMenu) {
     <ha-dropdown-item value="toggle">
       <ha-icon
         slot="icon"
-        .icon=${menu.enabled ? "mdi:stop-circle-outline" : "mdi:play-circle-outline"}
+        .icon=${menu.enabled
+          ? "mdi:stop-circle-outline"
+          : "mdi:play-circle-outline"}
       ></ha-icon>
       ${menu.enabled ? "Disable" : "Enable"}
     </ha-dropdown-item>
@@ -76,10 +85,17 @@ export function renderNotificationMenu(menu: NotificationMenu) {
 }
 
 /** Open Home Assistant's more info dialog of the notification's sensor. */
-export function openMoreInfo(host: HTMLElement, entityId: string | undefined): void {
+export function openMoreInfo(
+  host: HTMLElement,
+  entityId: string | undefined,
+): void {
   if (!entityId) return;
   host.dispatchEvent(
-    new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }),
+    new CustomEvent("hass-more-info", {
+      detail: { entityId },
+      bubbles: true,
+      composed: true,
+    }),
   );
 }
 
@@ -98,8 +114,16 @@ export async function runNow(
   });
 }
 
-/** Dismiss the open notifications of every step (not the scheduled ones). */
-export async function dismissAll(hass: HomeAssistant, notificationId: string): Promise<void> {
+/** Dismiss the open notifications of every step, or of one (not the scheduled ones). */
+export async function dismissAll(
+  hass: HomeAssistant,
+  notificationId: string,
+  stepId?: string,
+): Promise<void> {
   // Only what is open: a scheduled step keeps its next occurrence.
-  await hass.callWS({ type: `${DOMAIN}/notification/dismiss`, notification_id: notificationId });
+  await hass.callWS({
+    type: `${DOMAIN}/notification/dismiss`,
+    notification_id: notificationId,
+    ...(stepId ? { step_id: stepId } : {}),
+  });
 }

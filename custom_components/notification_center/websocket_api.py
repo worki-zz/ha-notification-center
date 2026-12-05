@@ -716,6 +716,7 @@ def ws_step_done_early(
     {
         vol.Required("type"): f"{DOMAIN}/notification/dismiss",
         vol.Required("notification_id"): str,
+        vol.Optional("step_id"): str,
     }
 )
 @websocket_api.require_admin
@@ -725,14 +726,16 @@ def ws_notification_dismiss(
     connection: websocket_api.ActiveConnection,
     msg: dict[str, Any],
 ) -> None:
-    """Dismiss the open notifications of every step; leave the schedule alone."""
+    """Dismiss the open notifications of every step, or of one; leave the schedule."""
     engine = async_get_engine(hass)
     if engine is None:
         connection.send_error(
             msg["id"], "not_loaded", "Notification Center is not loaded"
         )
         return
-    closed = engine.dismiss_open(msg["notification_id"], connection.context(msg))
+    closed = engine.dismiss_open(
+        msg["notification_id"], msg.get("step_id"), connection.context(msg)
+    )
     connection.send_result(msg["id"], {"closed": closed})
 
 

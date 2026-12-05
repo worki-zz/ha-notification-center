@@ -167,15 +167,18 @@ class EngineActions:
             self.close(card, reason, source, context)
 
     def dismiss_open(
-        self: Engine, notification_id: str, context: Context | None = None
+        self: Engine,
+        notification_id: str,
+        step_id: str | None = None,
+        context: Context | None = None,
     ) -> int:
-        """Dismiss the open and snoozed cards of every step of a notification.
+        """Dismiss the open and snoozed cards of a notification (or of one step).
 
         Scheduled steps with nothing open keep their next occurrence (unlike
         the clear action of a step, which skips it as the Dismiss button of
         Upcoming does). Returns the number of cards closed.
         """
-        cards = self.select(notification_id, None, None)
+        cards = self.select(notification_id, step_id, None)
         self.close_cards(cards, CLOSED_DISMISSED, SOURCE_BUTTON, context)
         return len(cards)
 
