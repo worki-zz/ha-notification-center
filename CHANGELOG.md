@@ -14,12 +14,14 @@
 
 ### Added
 
+- **Light: When the notifications end**: *Go back to the previous state* (default, as before) or *Turn off*, for a light used only for notifications: its state is not saved, a change by hand is not followed, and it turns off at the end.
 - **Dismiss one step**: *Dismiss notifications (step 2)* in the editor's menu of a notification with several steps, and *Dismiss this step's notifications* in the step's own menu, dismiss only that step's open and snoozed notifications.
 - **Notification badge**: *State content* also offers *Data* (the step's Data line) and *State since* (when the sensor's state last changed, *5 minutes ago*).
 - **Editor hint**: a Notification state condition *Done* with *Now* on a scheduled step says *Done counts on the day it is due; use Within for the day before.*
 
 ### Fixed
 
+- **Light stuck in the notification colour**: a light that became unavailable and came back (a restart, a Wi-Fi drop) counted as changed by hand, so it was not put back at the end. Now only a change of on/off, brightness or colour away from what was sent counts as by hand; a light that comes back shows the notification again. The state to go back to is kept until the light took it: a light unavailable at the end goes back when it is available again, also after a restart.
 - **Dismiss notifications** (the menu of the Notifications list and the editor) dismisses only the open and snoozed notifications. It used to skip the next occurrence of every scheduled step that was not active (the Recycled bin jumped two weeks ahead).
 
 ## 0.8.9

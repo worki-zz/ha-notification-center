@@ -277,6 +277,104 @@ async def test_light_changed_by_hand_is_left_alone(
     assert not off
 
 
+async def _show_leak(center: Center, key: str) -> None:
+    await _category(center, color="red", channels={key: {"modes": ["home"]}})
+    await center.add("Leak", step())
+    await center.call("trigger", "sensor.nc_leak")
+
+
+HS = {"supported_color_modes": ["hs"], "color_mode": "hs"}
+
+
+async def test_light_unavailable_is_not_a_change_by_hand(
+    center: Center, hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """A light gone and back shows the notification again, and goes back later."""
+    await center.set("light.strip", "on", **HS, brightness=120, hs_color=[30, 50])
+    on = async_mock_service(hass, "light", "turn_on")
+    key = await _light(center)
+    await _show_leak(center, key)
+    assert on[-1].data["rgb_color"] == RED
+    freezer.tick(timedelta(seconds=10))
+    await center.set("light.strip", "unavailable")
+    sent = len(on)
+    await center.set("light.strip", "on", **HS, brightness=120, hs_color=[30, 50])
+    assert center.attrs("sensor.nc_channel_light_strip")["changed_by_hand"] is False
+    assert len(on) == sent + 1
+    assert on[-1].data["rgb_color"] == RED
+
+    await center.call("done", "sensor.nc_leak")
+    assert on[-1].data == {
+        "entity_id": "light.strip",
+        "brightness": 120,
+        "hs_color": [30, 50],
+    }
+
+
+async def test_light_reports_what_was_sent_is_not_by_hand(
+    center: Center, hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Late reports near what was sent, or of other attributes, are not by hand."""
+    await center.set("light.strip", "off", **HS)
+    async_mock_service(hass, "light", "turn_on")
+    off = async_mock_service(hass, "light", "turn_off")
+    key = await _light(center)
+    await _show_leak(center, key)
+    freezer.tick(timedelta(seconds=10))
+    # 70% is 178.5 of 255; the colour comes back a little different.
+    await center.set("light.strip", "on", **HS, brightness=178, rgb_color=[244, 70, 50])
+    reported = {"brightness": 178, "rgb_color": [244, 70, 50]}
+    await center.set("light.strip", "on", **HS, **reported, linkquality=9)
+    assert center.attrs("sensor.nc_channel_light_strip")["changed_by_hand"] is False
+    # Another colour is by hand.
+    await center.set("light.strip", "on", **HS, brightness=178, rgb_color=[0, 0, 255])
+    assert center.attrs("sensor.nc_channel_light_strip")["changed_by_hand"] is True
+    await center.call("done", "sensor.nc_leak")
+    assert not off
+
+
+async def test_light_restores_when_it_comes_back(
+    center: Center, hass: HomeAssistant
+) -> None:
+    """The saved state is kept while the light is gone, and put back after."""
+    await center.set("light.strip", "on", **HS, brightness=120, hs_color=[30, 50])
+    on = async_mock_service(hass, "light", "turn_on")
+    key = await _light(center)
+    devices = center.entry.runtime_data.devices
+    await _show_leak(center, key)
+    await center.set("light.strip", "unavailable")
+    await center.call("done", "sensor.nc_leak")
+    assert "hs_color" not in on[-1].data
+    saved = {"state": "on", "brightness": 120, "hs_color": [30, 50]}
+    assert devices.saved(key) == saved
+
+    await center.set("light.strip", "on", **HS, brightness=255, hs_color=[0, 0])
+    assert on[-1].data == {
+        "entity_id": "light.strip",
+        "brightness": 120,
+        "hs_color": [30, 50],
+    }
+    assert devices.saved(key) is None
+
+
+async def test_light_only_for_notifications(
+    center: Center, hass: HomeAssistant, freezer: FrozenDateTimeFactory
+) -> None:
+    """Turn off at the end: no state saved, a change by hand does not count."""
+    await center.set("light.strip", "on", **HS, brightness=120, hs_color=[30, 50])
+    on = async_mock_service(hass, "light", "turn_on")
+    off = async_mock_service(hass, "light", "turn_off")
+    key = await _light(center, at_end="off")
+    await _show_leak(center, key)
+    assert on[-1].data["rgb_color"] == RED
+    freezer.tick(timedelta(seconds=10))
+    await center.set("light.strip", "on", **HS, brightness=3, rgb_color=[0, 0, 255])
+    assert center.attrs("sensor.nc_channel_light_strip")["changed_by_hand"] is False
+    await center.call("done", "sensor.nc_leak")
+    assert off
+    assert center.entry.runtime_data.devices.saved(key) is None
+
+
 async def test_speaker_plays_reads_and_repeats(
     center: Center, hass: HomeAssistant, freezer: FrozenDateTimeFactory
 ) -> None:

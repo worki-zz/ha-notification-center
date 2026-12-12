@@ -306,6 +306,9 @@ export interface Light {
   dim_continuously?: boolean;
   // "notification_pulse" (own) or one of the light's effects.
   effect?: string;
+  // When no notification is left: back to the state before, or off (a light
+  // used only for notifications: changes by hand are not followed).
+  at_end?: "previous" | "off";
   // The light's own RGB of the system and own colours (only what differs).
   colors?: Record<string, number[]>;
 }

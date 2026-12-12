@@ -72,6 +72,7 @@ const NEW_LIGHT: Omit<Light, "id" | "entity_id"> = {
   dim_brightness: 30,
   dim_continuously: true,
   effect: PULSE,
+  at_end: "previous",
   colors: {},
 };
 
@@ -132,6 +133,7 @@ export class NcSettingsLights extends LitElement {
     if (can.dims && light.brightness) parts.push(`Brightness ${light.brightness}%`);
     if (can.dims && light.illuminance_sensor) parts.push(`Dim: ${light.dim_brightness ?? 30}%`);
     parts.push(`Highlight: ${light.effect && light.effect !== PULSE ? light.effect : "Notification Pulse"}`);
+    if (light.at_end === "off") parts.push("Off at the end");
     return html`<div class="row static">
       ${channelIcon(this.hass, { key: `light:${light.id}`, name, icon: "mdi:lightbulb-outline", entity_id: light.entity_id })}
       <div class="text">
@@ -274,6 +276,27 @@ export class NcSettingsLights extends LitElement {
         "Highlight effect",
         (value) => this._set({ effect: (value as string) || PULSE }),
         { helper: "How a highlighted notification shows." },
+      )}
+      ${field(
+        this.hass,
+        {
+          select: {
+            mode: "dropdown",
+            options: [
+              { value: "previous", label: "Go back to the previous state" },
+              { value: "off", label: "Turn off" },
+            ],
+          },
+        },
+        edit.at_end ?? "previous",
+        "When the notifications end",
+        (value) => this._set({ at_end: value === "off" ? "off" : "previous" }),
+        {
+          helper:
+            edit.at_end === "off"
+              ? "The light is used only for notifications: a change by hand is not followed."
+              : "A change by hand while a notification shows is kept at the end.",
+        },
       )}
       ${can.dims ? this._renderDim(edit) : nothing}
     `;
