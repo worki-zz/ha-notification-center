@@ -375,6 +375,10 @@ LIGHT_SCHEMA = _with_id(
         # How a highlighted notification shows: ``notification_pulse`` (own)
         # or an effect of the light.
         vol.Optional("effect", default=EFFECT_PULSE): cv.string,
+        # When no notification is left: back to the state before the first
+        # one (``previous``), or ``off`` (a light used only for notifications:
+        # its state is not saved and changes by hand are not followed).
+        vol.Optional("at_end", default="previous"): vol.In(["previous", "off"]),
         # The light's own RGB for the system and own colours (only what
         # differs).
         vol.Optional("colors", default=dict): vol.Schema({cv.string: _rgb}),

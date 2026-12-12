@@ -105,13 +105,16 @@ class Device:
         context: Context | None = None,
         *,
         blocking: bool = False,
-    ) -> None:
+    ) -> bool:
+        """Call an action; return whether it did not fail."""
         try:
             await self.hass.services.async_call(
                 domain, service, data, blocking=blocking, context=context
             )
         except (HomeAssistantError, ValueError) as err:
             _LOGGER.warning("%s: %s.%s failed: %s", self.key, domain, service, err)
+            return False
+        return True
 
     def _notification(self, card: Card) -> dict[str, Any]:
         return self.manager.engine.notification_config(card.notification_id) or {}

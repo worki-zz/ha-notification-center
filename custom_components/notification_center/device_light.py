@@ -19,6 +19,7 @@ from homeassistant.core import (
     Context,
     Event,
     EventStateChangedData,
+    State,
     callback,
 )
 from homeassistant.helpers.event import (
@@ -50,6 +51,32 @@ BLINK_INTERVAL: Final = timedelta(seconds=1)
 # A state change this soon after a command is the light following it.
 OWN_CHANGE_WINDOW: Final = timedelta(seconds=5)
 TEST_SECONDS: Final = 10
+# A light reports a little different values than it was sent (rounding,
+# colour conversions): within these it still shows what was sent.
+BRIGHTNESS_TOLERANCE: Final = 13  # of 255, about 5%
+RGB_TOLERANCE: Final = 40
+KELVIN_TOLERANCE: Final = 200
+_GONE: Final = (STATE_UNAVAILABLE, STATE_UNKNOWN)
+# At the end of the notifications: back to the state before (``previous``)
+# or ``off`` (a light used only for notifications).
+AT_END_OFF: Final = "off"
+_OFF: Final = {"state": "off"}
+
+
+def _far(value: Any, sent: float, tolerance: float) -> bool:
+    try:
+        return abs(float(value) - sent) > tolerance
+    except TypeError, ValueError:
+        return False
+
+
+def _rgb_far(value: Any, sent: Any) -> bool:
+    try:
+        return max(abs(int(a) - int(b)) for a, b in zip(value, sent, strict=True)) > (
+            RGB_TOLERANCE
+        )
+    except TypeError, ValueError:
+        return False
 
 
 class LightDevice(Device):
@@ -70,6 +97,10 @@ class LightDevice(Device):
         self._blink: CALLBACK_TYPE | None = None
         self._blink_on = True
         self._last_command: datetime | None = None
+        # What the last command asked for (state and the turn_on data): a
+        # change to something else is a change by hand.
+        self._sent: dict[str, Any] | None = None
+        self._restoring = False
         self._contexts: deque[str] = deque(maxlen=50)
         # A change by hand: the light is left alone until no card is left.
         self._hand = False
@@ -135,10 +166,22 @@ class LightDevice(Device):
                 unsub()
                 setattr(self, name, None)
 
+    @property
+    def only_notifications(self) -> bool:
+        """Whether the light is used only for notifications (off at the end)."""
+        return self.settings.get("at_end") == AT_END_OFF
+
     @callback
     def _state_changed(self, event: Event[EventStateChangedData]) -> None:
         new = event.data["new_state"]
-        if new is None or self.look is None or self._testing:
+        if new is None or self._testing or new.state in _GONE:
+            # Gone (unavailable, unknown): not a change by hand.
+            return
+        old = event.data["old_state"]
+        if old is None or old.state in _GONE:
+            self._came_back()
+            return
+        if self.look is None or self.only_notifications:
             return
         if new.context.id in self._contexts or new.context.parent_id in self._contexts:
             return
@@ -148,12 +191,7 @@ class LightDevice(Device):
         now = dt_util.utcnow()
         if self._last_command and now - self._last_command < OWN_CHANGE_WINDOW:
             return
-        old = event.data["old_state"]
-        if (
-            old is not None
-            and old.state == new.state
-            and old.attributes == new.attributes
-        ):
+        if not self._by_hand(old, new):
             return
         _LOGGER.debug("%s: changed by hand, left as it is", self.entity_id)
         self._hand = True
@@ -161,6 +199,52 @@ class LightDevice(Device):
         self._applied = None
         self.manager.save(self.key, None)
         self.manager.changed()
+
+    def _came_back(self) -> None:
+        """Show the notification again, or go back: the light is there again."""
+        if not self.manager.engine.started or self.standalone:
+            return
+        if self.look is not None:
+            if not self._hand:
+                self._applied = None
+                self._apply(self.look)
+        elif not self.cards and self._end_state() is not None and not self._restoring:
+            self.hass.async_create_task(self._async_restore(), eager_start=True)
+
+    def _by_hand(self, old: State, new: State) -> bool:
+        """Whether on/off, brightness or colour moved away from what was sent."""
+        sent = self._sent
+        if sent is None:
+            return False
+        if new.state != sent["state"]:
+            return old.state != new.state
+        if new.state != STATE_ON or self.is_switch:
+            return False
+        before, now = old.attributes, new.attributes
+
+        def moved(name: str) -> bool:
+            return before.get(name) != now.get(name)
+
+        pct = sent.get("brightness_pct")
+        if (
+            pct is not None
+            and moved("brightness")
+            and _far(now.get("brightness"), pct * 255 / 100, BRIGHTNESS_TOLERANCE)
+        ):
+            return True
+        rgb = sent.get("rgb_color")
+        if (
+            rgb is not None
+            and moved("rgb_color")
+            and _rgb_far(now.get("rgb_color"), rgb)
+        ):
+            return True
+        kelvin = sent.get("color_temp_kelvin")
+        return (
+            kelvin is not None
+            and moved("color_temp_kelvin")
+            and _far(now.get("color_temp_kelvin"), kelvin, KELVIN_TOLERANCE)
+        )
 
     @callback
     def _lux_changed(self, _event: Event[EventStateChangedData]) -> None:
@@ -176,12 +260,19 @@ class LightDevice(Device):
             return
         if not cards:
             self._hand = False
-            if self.look is not None or self.manager.saved(self.key) is not None:
+            if self.look is not None:
                 self.look = None
                 self._applied = None
                 self._stop_blink()
                 self.hass.async_create_task(self._async_restore(), eager_start=True)
                 self.manager.changed()
+            elif (
+                self._end_state() is not None
+                and not self._restoring
+                and self._present()
+            ):
+                # Not put back yet (after a restart, or the light was gone).
+                self.hass.async_create_task(self._async_restore(), eager_start=True)
             return
         if self._hand:
             return
@@ -244,9 +335,15 @@ class LightDevice(Device):
         if applied == self._applied:
             return
         self._applied = applied
-        if self.manager.saved(self.key) is None and not self.standalone:
-            self.manager.save(self.key, self._snapshot())
         self._stop_blink()
+        if not self._present():
+            # Shown when the light is there again (see ``_came_back``); its
+            # state is saved then.
+            return
+        if self.manager.saved(self.key) is None and not self.standalone:
+            self.manager.save(
+                self.key, dict(_OFF) if self.only_notifications else self._snapshot()
+            )
         self.hass.async_create_task(self._async_on(data), eager_start=True)
         if blink:
             self._blink_on = True
@@ -287,16 +384,30 @@ class LightDevice(Device):
         self._last_command = dt_util.utcnow()
         return context
 
-    async def _async_on(self, data: dict[str, Any]) -> None:
+    def _present(self) -> bool:
+        state = self.hass.states.get(self.entity_id)
+        return state is not None and state.state not in _GONE
+
+    async def _async_on(self, data: dict[str, Any], *, blocking: bool = False) -> bool:
         domain = "switch" if self.is_switch else "light"
-        await self._call(
-            domain, "turn_on", {ATTR_ENTITY_ID: self.entity_id, **data}, self._context()
+        self._sent = {"state": STATE_ON, **data}
+        return await self._call(
+            domain,
+            "turn_on",
+            {ATTR_ENTITY_ID: self.entity_id, **data},
+            self._context(),
+            blocking=blocking,
         )
 
-    async def _async_off(self) -> None:
+    async def _async_off(self, *, blocking: bool = False) -> bool:
         domain = "switch" if self.is_switch else "light"
-        await self._call(
-            domain, "turn_off", {ATTR_ENTITY_ID: self.entity_id}, self._context()
+        self._sent = dict(_OFF)
+        return await self._call(
+            domain,
+            "turn_off",
+            {ATTR_ENTITY_ID: self.entity_id},
+            self._context(),
+            blocking=blocking,
         )
 
     def _snapshot(self) -> dict[str, Any] | None:
@@ -318,19 +429,43 @@ class LightDevice(Device):
                 saved["hs_color"] = list(attributes["hs_color"])
         return saved
 
+    def _end_state(self) -> dict[str, Any] | None:
+        """Return what the light goes back to when no notification is left."""
+        saved: dict[str, Any] | None = self.manager.saved(self.key)
+        if saved is not None and self.only_notifications:
+            return dict(_OFF)
+        return saved
+
     async def _async_restore(self, saved: dict[str, Any] | None = None) -> None:
-        if saved is None:
-            saved = self.manager.saved(self.key)
-            self.manager.save(self.key, None)
+        """Go back to the saved state.
+
+        The saved state is kept until the light took it: a light that is not
+        there (unavailable, unknown) goes back when it is there again, also
+        after a restart.
+        """
+        kept = saved is None
+        if kept:
+            saved = self._end_state()
         if not saved:
             return
-        if saved.get("state") != STATE_ON:
-            await self._async_off()
+        if not self._present():
             return
-        data = {key: value for key, value in saved.items() if key != "state"}
-        if data.get("effect") in (None, "none", "off") or self.is_switch:
-            data.pop("effect", None)
-        await self._async_on(data)
+        if kept:
+            self._restoring = True
+        try:
+            if saved.get("state") != STATE_ON:
+                done = await self._async_off(blocking=kept)
+            else:
+                data = {key: value for key, value in saved.items() if key != "state"}
+                if data.get("effect") in (None, "none", "off") or self.is_switch:
+                    data.pop("effect", None)
+                done = await self._async_on(data, blocking=kept)
+        finally:
+            if kept:
+                self._restoring = False
+        # A notification shown meanwhile keeps the state to go back to.
+        if kept and done and self.look is None and not self._testing:
+            self.manager.save(self.key, None)
 
     def release(self) -> None:
         """Put the light back: it was removed from the settings."""
