@@ -30,6 +30,7 @@ import {
   pressButton,
   snoozeChoices,
   earlyButtons,
+  tapButton,
   pressEarly,
   type LiveButton,
 } from "./live";
@@ -235,7 +236,16 @@ export class NcDetailsDialog extends LitElement {
   private _icon(data: DetailsData, big: boolean) {
     const hass = this.hass!;
     const view = liveView(hass, data.live, this._now);
-    return html`<ha-tile-icon class=${big ? "big" : "small"} style="--tile-icon-color: ${view.color}">
+    // The big icon of an open card does what a tap on the card does.
+    const tap = big && this._tapOf(data);
+    return html`<ha-tile-icon
+      class="${big ? "big" : "small"} ${tap ? "icon-tap" : ""}"
+      style="--tile-icon-color: ${view.color}"
+      .interactive=${!!tap}
+      role=${tap ? "button" : nothing}
+      aria-label=${tap ? "Tap action" : nothing}
+      @action=${tap ? (ev: CustomEvent<{ action?: string } | undefined>) => this._iconAction(ev, data) : null}
+    >
       <ha-state-icon
         slot="icon"
         .hass=${hass}
@@ -409,6 +419,23 @@ export class NcDetailsDialog extends LitElement {
     );
   }
 
+  // The card's Tap, when it does something; only while the card is open.
+  private _tapOf(data: DetailsData) {
+    const card = data.card;
+    if (!card || !OPEN_STATUSES.includes(card.status)) return undefined;
+    return tapButton(data.live);
+  }
+
+  // An interactive tile icon has Home Assistant's action handler: a touch
+  // gives only its "action" event (no click), a mouse both.
+  private _iconAction(ev: CustomEvent<{ action?: string } | undefined>, data: DetailsData): void {
+    ev.stopPropagation();
+    if (ev.detail?.action !== "tap") return;
+    const tap = this._tapOf(data);
+    if (!tap) return;
+    void this._run(() => pressButton(this.hass!, this, data.live, tap));
+  }
+
   private _press(data: DetailsData, button: LiveButton, choice?: string): void {
     void this._run(() => pressButton(this.hass!, this, data.live, button.button, choice));
   }
@@ -508,6 +535,9 @@ export class NcDetailsDialog extends LitElement {
     .image-wait {
       aspect-ratio: 16 / 9;
       background-color: var(--secondary-background-color);
+    }
+    ha-tile-icon.icon-tap {
+      cursor: pointer;
     }
     ha-tile-icon.big {
       --tile-icon-size: 80px;
