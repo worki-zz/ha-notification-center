@@ -6,6 +6,7 @@ from datetime import timedelta
 
 from freezegun.api import FrozenDateTimeFactory
 from homeassistant.core import HomeAssistant
+from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import (
     MockConfigEntry,
 )
@@ -358,3 +359,70 @@ async def test_numeric_unavailable_cancels_for(
     assert center.state("sensor.nc_battery") == "idle"
     await tick(hass, freezer, timedelta(minutes=2))
     assert center.state("sensor.nc_battery") == "active"
+
+
+async def test_numeric_no_value_at_start_keeps_snooze(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    """A snoozed card stays when its entity has no value yet at the start."""
+    center = await load(hass, config_entry)
+    await center.set("sensor.battery", "10")
+    nid = await center.add(
+        "Battery", _low_battery(), entities=[{"entity_id": "sensor.battery"}]
+    )
+    (card,) = center.engine.cards_of(nid)
+    until = dt_util.utcnow() + timedelta(days=7)
+    center.engine.snooze(card, until, "button")
+    await hass.async_block_till_done()
+    assert center.state("sensor.nc_battery") == "snoozed"
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    hass.states.async_set("sensor.battery", "unavailable")
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    center = Center(hass, config_entry)
+    assert center.state("sensor.nc_battery") == "snoozed"
+    # The value comes back, still low: it stays snoozed until the same time.
+    await center.set("sensor.battery", "9")
+    assert center.state("sensor.nc_battery") == "snoozed"
+    (card,) = center.engine.cards_of(card.notification_id, card.step_id)
+    assert card.snoozed_until == until
+
+
+async def test_numeric_no_value_at_start_then_high_closes(
+    hass: HomeAssistant, config_entry: MockConfigEntry
+) -> None:
+    """The first value after the start decides: above the limit closes."""
+    center = await load(hass, config_entry)
+    await center.set("sensor.battery", "10")
+    await center.add(
+        "Battery", _low_battery(), entities=[{"entity_id": "sensor.battery"}]
+    )
+    assert center.state("sensor.nc_battery") == "active"
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    hass.states.async_set("sensor.battery", "unknown")
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    center = Center(hass, config_entry)
+    assert center.state("sensor.nc_battery") == "active"
+    await center.set("sensor.battery", "80")
+    assert center.state("sensor.nc_battery") != "active"
+
+
+async def test_numeric_no_value_an_hour_after_start_closes(
+    hass: HomeAssistant, config_entry: MockConfigEntry, freezer: FrozenDateTimeFactory
+) -> None:
+    """Still no value an hour after the start: no longer matching, it closes."""
+    center = await load(hass, config_entry)
+    await center.set("sensor.battery", "10")
+    await center.add(
+        "Battery", _low_battery(), entities=[{"entity_id": "sensor.battery"}]
+    )
+    assert await hass.config_entries.async_unload(config_entry.entry_id)
+    hass.states.async_set("sensor.battery", "unavailable")
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    center = Center(hass, config_entry)
+    await tick(hass, freezer, timedelta(minutes=59))
+    assert center.state("sensor.nc_battery") == "active"
+    await tick(hass, freezer, timedelta(minutes=2))
+    assert center.state("sensor.nc_battery") != "active"

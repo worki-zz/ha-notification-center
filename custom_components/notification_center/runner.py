@@ -496,6 +496,9 @@ class StepRunner:
                     and card.trigger is not None
                     and trigger_kind(card.trigger) in ENTITIES_KINDS
                     and not self.start_matching(card.entity_id)
+                    # No value yet (Home Assistant starting): keep it, the
+                    # first value decides.
+                    and not self.start_has_no_value(card.entity_id)
                 ):
                     self.engine.close(card, CLOSED_DONE, SOURCE_ENTITY, transient=True)
         if self._closes:
@@ -661,6 +664,10 @@ class StepRunner:
     def start_matching(self, entity_id: str) -> bool:
         """Return whether an entity matches a Listed entities start trigger."""
         return any(tracker.is_matching(entity_id) for tracker in self._start_trackers)
+
+    def start_has_no_value(self, entity_id: str) -> bool:
+        """Return whether a numeric start trigger waits for the entity's value."""
+        return any(tracker.has_no_value(entity_id) for tracker in self._start_trackers)
 
     # -- Conditions ---------------------------------------------------------
 
