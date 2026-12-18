@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Changed
+
+- **Notification details**: the big icon of an active, waiting or snoozed notification does what a tap on its card does (the Tap behavior), as the icon of Home Assistant's more info dialog does. It is not clickable when the notification has no Tap behavior.
+
 ## 0.8.10
 
 ### Changed
