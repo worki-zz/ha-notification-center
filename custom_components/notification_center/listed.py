@@ -47,6 +47,10 @@ from homeassistant.util import dt as dt_util
 
 from .model import TRIGGER_ENTITIES_NUMERIC, TRIGGER_ENTITIES_STATE
 
+# How long a numeric entity with no value at the start (Home Assistant
+# starting) keeps its card before it counts as no longer matching.
+NO_VALUE_GRACE = timedelta(hours=1)
+
 type MatchCallback = Callable[[str, dict[str, Any]], None]
 type UnmatchCallback = Callable[[str, Context | None], None]
 
@@ -327,6 +331,10 @@ class ListedTracker:
         self._unsub_registry: list[CALLBACK_TYPE] = []
         # While true, entities that match are noted without firing.
         self._quiet = False
+        # Numeric entities with no value when the tracker started (Home
+        # Assistant starting): their card stays until their first value
+        # decides, or for NO_VALUE_GRACE at most.
+        self._no_value: dict[str, CALLBACK_TYPE] = {}
 
     @callback
     def async_start(self, *, fire_matching: bool = True) -> None:
@@ -371,10 +379,17 @@ class ListedTracker:
             cancel()
         self._timers.clear()
         self._matching.clear()
+        for cancel in self._no_value.values():
+            cancel()
+        self._no_value.clear()
 
     def is_matching(self, entity_id: str) -> bool:
         """Return whether an entity matches now (``for`` not counted)."""
         return entity_id in self._matching
+
+    def has_no_value(self, entity_id: str) -> bool:
+        """Return whether a numeric entity had no value since the start."""
+        return entity_id in self._no_value
 
     @callback
     def _check_all(self) -> None:
@@ -401,7 +416,7 @@ class ListedTracker:
             self._check_all()
             return
         if not self._entities.contains(entity_id, new_state):
-            if entity_id in self._matching:
+            if entity_id in self._matching or entity_id in self._no_value:
                 self._stop_matching(entity_id, _context(new_state))
             return
         self._evaluate(entity_id, event.data["old_state"], new_state)
@@ -426,9 +441,12 @@ class ListedTracker:
             if entity_id in self._timers:
                 self._matching.discard(entity_id)
                 self._timers.pop(entity_id)()
+            if initial and entity_id not in self._matching:
+                self._wait_for_value(entity_id)
             return
+        no_value = self._drop_no_value(entity_id)
         if not self.matcher.matches(new_state):
-            if entity_id in self._matching:
+            if entity_id in self._matching or no_value:
                 self._stop_matching(entity_id, _context(new_state))
             return
         if entity_id in self._matching:
@@ -455,8 +473,30 @@ class ListedTracker:
         self._timers[entity_id] = async_call_later(self._hass, period, fire)
 
     @callback
+    def _wait_for_value(self, entity_id: str) -> None:
+        if entity_id in self._no_value:
+            return
+
+        @callback
+        def give_up(_now: Any) -> None:
+            if self._no_value.pop(entity_id, None) is not None:
+                self._stop_matching(entity_id)
+
+        self._no_value[entity_id] = async_call_later(
+            self._hass, NO_VALUE_GRACE, give_up
+        )
+
+    def _drop_no_value(self, entity_id: str) -> bool:
+        """Stop waiting for an entity's first value; return whether it waited."""
+        if (cancel := self._no_value.pop(entity_id, None)) is None:
+            return False
+        cancel()
+        return True
+
+    @callback
     def _stop_matching(self, entity_id: str, context: Context | None = None) -> None:
         self._matching.discard(entity_id)
+        self._drop_no_value(entity_id)
         if (cancel := self._timers.pop(entity_id, None)) is not None:
             cancel()
         self._on_unmatch(entity_id, context)

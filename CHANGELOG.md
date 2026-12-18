@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Fixed
+
+- **Notification entities numeric state after a restart**: an entity with no value yet when Home Assistant starts (unknown or unavailable) no longer closes its notification through *When the activation is no longer true*, so a snoozed Low battery stays snoozed. Its first value decides; if it still has none an hour after the start, it counts as no longer true.
+
 ## 0.8.10
 
 ### Changed
