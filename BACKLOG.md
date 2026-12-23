@@ -106,5 +106,8 @@ Items are grouped by priority (set by Kristóf, 2026-11-19); each shows its area
 ### Chime per speaker
 *Area: Channels.* Let a speaker channel play another chime than the notification's (for example a softer one in the bedroom). 0.6.5 moved the chime to the category and the notification only. *(Kristóf, 2026-11-22; phase 6.1)*
 
+### Edit a schedule from the todo app
+*Area: Actions, Todo app.* An action that changes a few fields of a step's calendar schedule (every, unit, weekdays, at, start), so the todo app can change how often a chore recurs (Bathroom bin every 2 weeks instead of 3) without opening the editor. For now the schedule is edited only in the Notification Center; the todo app links to it, and a frequency read from an entity (Garden watering's `input_number`) can already be changed there. Open points: who may call it (the configuration is admin-only today), and the todo app having to show the same recurrence model. *(Kristóf, 2026-12-23; todo app requirements)*
+
 ### Switch system colors on and off
 *Area: Settings.* Under Colors, a switch for each system color. A color that is switched off is not offered in the color pickers or in the channel lists, so the many greys do not crowd them. A color in use stays usable. *(Kristóf, 2026-11-24; feedback after v0.7.4)*
