@@ -463,6 +463,21 @@ export class NcDetailsDialog extends LitElement {
     });
   }
 
+  // Only the notification shown: its step and entity.
+  private _dismiss(data: DetailsData): void {
+    const card = data.card;
+    if (!card) return;
+    void this._run(async () => {
+      await this.hass!.callWS({
+        type: `${DOMAIN}/card/action`,
+        notification_id: card.notification_id,
+        step_id: card.step_id,
+        entity_id: card.entity_id,
+        action: "dismiss",
+      });
+    });
+  }
+
   private _renderStatus(data: DetailsData) {
     return html`<div class="summary">
         ${this._icon(data, false)}
@@ -481,6 +496,7 @@ export class NcDetailsDialog extends LitElement {
           moreInfo: (entityId) => this._moreInfo(entityId),
           text: (text) => this._text(text),
           undoEarly: (stepId) => this._undoEarly(data, stepId),
+          dismiss: this.hass!.user?.is_admin ? () => this._dismiss(data) : undefined,
         })}
       </div>`;
   }

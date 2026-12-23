@@ -28,6 +28,8 @@ export interface StatusContext {
   text: (text: string | undefined) => string;
   // Undo Done or Dismiss of a scheduled step before it was due.
   undoEarly: (stepId: string) => void;
+  // Dismiss this notification (its step and entity); absent when the user may not.
+  dismiss?: () => void;
 }
 
 type Tone = "sends" | "waits" | "off";
@@ -37,6 +39,8 @@ const TONE_ICONS: Record<Tone, string> = {
   waits: "mdi:pause-circle-outline",
   off: "mdi:close-circle-outline",
 };
+
+const OPEN = ["active", "waiting", "snoozed"];
 
 const STATUS_ICONS: Record<DetailsData["status"], string> = {
   active: "mdi:play-circle-outline",
@@ -220,8 +224,19 @@ function renderStatusBlock(ctx: StatusContext) {
   const { hass, store, data, now } = ctx;
   const card = data.card;
   const [name, text] = statusValue(ctx);
-  const rows = [row(STATUS_ICONS[data.status], name, text)];
-  const open = card && (card.status === "active" || card.status === "waiting" || card.status === "snoozed");
+  // This notification is open: Dismiss it at the right of the status row.
+  const dismiss = ctx.dismiss;
+  const rows = [
+    dismiss && card && OPEN.includes(card.status)
+      ? html`<ha-list-item-base>
+          <ha-icon slot="start" class="row-icon" .icon=${STATUS_ICONS[data.status]}></ha-icon>
+          <span slot="headline">${name}</span>
+          ${text ? html`<span slot="supporting-text">${text}</span>` : nothing}
+          <ha-button slot="end" appearance="plain" @click=${dismiss}>Dismiss</ha-button>
+        </ha-list-item-base>`
+      : row(STATUS_ICONS[data.status], name, text),
+  ];
+  const open = card && OPEN.includes(card.status);
   const since = open ? (card.active_since ?? card.state_since) : undefined;
   if (since) rows.push(row("mdi:clock-start", "Active since", formatWhen(hass, new Date(since), now)));
   const history = store.state?.notifications[data.notification.id]?.history ?? {};
