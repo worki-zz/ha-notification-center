@@ -133,6 +133,14 @@
         "entity": {
           "name": "Entitás",
           "description": "Egy Notification entities által indított értesítés entitása. Nélküle a lépés minden értesítése."
+        },
+        "due": {
+          "name": "Esedékesség",
+          "description": "Annak az alkalomnak a napja, amelyre a hívás vonatkozik. Ha más alkalom van nyitva vagy következik (már lezárult, vagy továbblépett), nem változik semmi, és az action hibát ad."
+        },
+        "only_open": {
+          "name": "Csak ha nyitott",
+          "description": "Hibát ad, ha a lépésnek nincs nyitott értesítése, ahelyett hogy a következő alkalmán működne, vagy csak az utolsó elvégzést írná be."
         }
       }
     },
@@ -147,12 +155,20 @@
         "entity": {
           "name": "Entitás",
           "description": "Egy Notification entities által indított értesítés entitása. Nélküle a lépés minden értesítése."
+        },
+        "due": {
+          "name": "Esedékesség",
+          "description": "Annak az alkalomnak a napja, amelyre a hívás vonatkozik. Ha más alkalom van nyitva vagy következik (már lezárult, vagy továbblépett), nem változik semmi, és az action hibát ad."
+        },
+        "only_open": {
+          "name": "Csak ha nyitott",
+          "description": "Hibát ad, ha a lépésnek nincs nyitott értesítése, ahelyett hogy a következő alkalmán működne, vagy csak az utolsó elvégzést írná be."
         }
       }
     },
     "snooze": {
       "name": "Halasztás",
-      "description": "Elhalasztja a lépést. Időtartam vagy időpont nélkül holnapig.",
+      "description": "Elhalasztja a lépést. Időtartam vagy időpont nélkül holnapig. Ha egy ütemezett lépésnél nincs nyitott értesítés, a következő alkalmat helyezi át, mint a Snooze az Upcoming listán: az időtartam az esedékességtől számít.",
       "fields": {
         "step": {
           "name": "Lépés",
@@ -169,6 +185,14 @@
         "until": {
           "name": "Eddig",
           "description": "Mikor jelenjen meg újra."
+        },
+        "due": {
+          "name": "Esedékesség",
+          "description": "Annak az alkalomnak a napja, amelyre a hívás vonatkozik. Ha más alkalom van nyitva vagy következik (már lezárult, vagy továbblépett), nem változik semmi, és az action hibát ad."
+        },
+        "only_open": {
+          "name": "Csak ha nyitott",
+          "description": "Hibát ad, ha a lépésnek nincs nyitott értesítése, ahelyett hogy a következő alkalmán működne, vagy csak az utolsó elvégzést írná be."
         }
       }
     },
@@ -196,6 +220,12 @@
     },
     "not_a_notification": {
       "message": "A(z) {entity_id} nem egy értesítés sensora."
+    },
+    "not_open": {
+      "message": "A lépésnek nincs nyitott értesítése."
+    },
+    "other_occurrence": {
+      "message": "A lépés nem {due} napon esedékes: az az alkalom már lezárult, vagy továbblépett."
     }
   },
   "triggers": {

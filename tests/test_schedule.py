@@ -1184,3 +1184,113 @@ async def test_dismiss_one_step(
     await hass.async_block_till_done()
     assert not center.engine.select(nid, first, None)
     assert center.engine.select(nid, center.engine.step_id_of(nid, 2), None)
+
+
+async def test_done_and_clear_with_due(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    budapest: None,
+) -> None:
+    """A repeated Done or Dismiss with its due fails instead of closing the next one."""
+    center = await load(hass, config_entry)
+    await center.add("Mixed waste", _scheduled(WEEKLY_WASTE))
+    sensor = "sensor.nc_mixed_waste"
+
+    # Early Done with the next occurrence works.
+    await center.call("done", sensor, due="2026-11-18")
+    assert _fmt(center.attrs(sensor)["next_due"]) == "2026-11-25 Wed 19:00"
+    # The same call again (a retry): nothing changes.
+    with pytest.raises(ServiceValidationError):
+        await center.call("done", sensor, due="2026-11-18")
+    assert _fmt(center.attrs(sensor)["next_due"]) == "2026-11-25 Wed 19:00"
+    # A time on that day counts as that day.
+    with pytest.raises(ServiceValidationError):
+        await center.call("clear", sensor, due="2026-11-18T19:00:00")
+    assert _fmt(center.attrs(sensor)["next_due"]) == "2026-11-25 Wed 19:00"
+
+    # An open notification: its own occurrence closes it, once.
+    await _move(hass, freezer, "2026-11-25 19:00")
+    assert center.state(sensor) == "active"
+    with pytest.raises(ServiceValidationError):
+        await center.call("clear", sensor, due="2026-12-02")
+    assert center.state(sensor) == "active"
+    await center.call("clear", sensor, due="2026-11-25")
+    assert center.state(sensor) != "active"
+    with pytest.raises(ServiceValidationError):
+        await center.call("clear", sensor, due="2026-11-25")
+    assert _fmt(center.attrs(sensor)["next_due"]) == "2026-12-02 Wed 19:00"
+
+    # Without due: as before, the next occurrence is skipped.
+    await center.call("clear", sensor)
+    assert _fmt(center.attrs(sensor)["next_due"]) == "2026-12-09 Wed 19:00"
+
+
+async def test_due_after_last_done_and_only_open(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    budapest: None,
+) -> None:
+    """After last done: a late Done with a past due changes nothing; only_open."""
+    center = await load(hass, config_entry)
+    await center.add(
+        "Watering",
+        _scheduled(
+            {"type": "after_last_done", "every": 3, "unit": "days", "at": "22:00"}
+        ),
+    )
+    await center.add("Plain", {"message": "Do it"})
+    sensor = "sensor.nc_watering"
+    assert _fmt(center.attrs(sensor)["next_due"]) == "2026-11-19 Thu 22:00"
+    await _move(hass, freezer, "2026-11-19 22:00")
+    await center.call("done", sensor, due="2026-11-19")
+    assert _fmt(center.attrs(sensor)["next_due"]) == "2026-11-22 Sun 22:00"
+    last_done = center.attrs(sensor)["last_done"]
+    # Sent again the next morning: the last done stays.
+    await _move(hass, freezer, "2026-11-20 08:00")
+    with pytest.raises(ServiceValidationError):
+        await center.call("done", sensor, due="2026-11-19")
+    assert center.attrs(sensor)["last_done"] == last_done
+    assert _fmt(center.attrs(sensor)["next_due"]) == "2026-11-22 Sun 22:00"
+
+    # only_open: nothing is open, so it fails and nothing moves.
+    with pytest.raises(ServiceValidationError):
+        await center.call("done", sensor, only_open=True)
+    assert center.attrs(sensor)["last_done"] == last_done
+    with pytest.raises(ServiceValidationError):
+        await center.call("done", "sensor.nc_plain", only_open=True)
+    assert center.attrs("sensor.nc_plain")["last_done"] is None
+    # A step without a schedule has no due.
+    with pytest.raises(ServiceValidationError):
+        await center.call("done", "sensor.nc_plain", due="2026-11-20")
+
+
+async def test_snooze_action_before_due(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    budapest: None,
+) -> None:
+    """The snooze action moves a scheduled step that is not due yet."""
+    center = await load(hass, config_entry)
+    await center.add("Mixed waste", _scheduled(WEEKLY_WASTE))
+    sensor = "sensor.nc_mixed_waste"
+    # A duration counts from when it is due.
+    await center.call("snooze", sensor, duration={"hours": 3}, due="2026-11-18")
+    assert _fmt(center.attrs(sensor)["next_due"]) == "2026-11-18 Wed 22:00"
+    # Snoozed again: it keeps the occurrence it was first due at.
+    await center.call("snooze", sensor, until="2026-11-20 10:00:00", due="2026-11-18")
+    assert _fmt(center.attrs(sensor)["next_due"]) == "2026-11-20 Fri 10:00"
+    with pytest.raises(ServiceValidationError):
+        await center.call("snooze", sensor, duration={"hours": 1}, due="2026-11-20")
+    # Without a time: the next day at the same time.
+    await center.call("snooze", sensor)
+    assert _fmt(center.attrs(sensor)["next_due"]) == "2026-11-21 Sat 10:00"
+    with pytest.raises(ServiceValidationError):
+        await center.call("snooze", sensor, only_open=True)
+
+    await _move(hass, freezer, "2026-11-18 19:00")
+    assert center.state(sensor) != "active"
+    await _move(hass, freezer, "2026-11-21 10:00")
+    assert center.state(sensor) == "active"

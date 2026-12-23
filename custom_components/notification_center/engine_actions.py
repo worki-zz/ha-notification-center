@@ -4,7 +4,7 @@ from __future__ import annotations
 
 from collections.abc import Coroutine, Iterable, Mapping
 from dataclasses import dataclass, field
-from datetime import datetime
+from datetime import datetime, timedelta
 import logging
 from typing import TYPE_CHECKING, Any
 
@@ -491,6 +491,54 @@ class EngineActions:
         after the occurrence that was skipped.
         """
         self._close_early(notification_id, step_id, CLOSED_DISMISSED, context)
+
+    def step_occurrence(
+        self: Engine, notification_id: str, step_id: str
+    ) -> datetime | None:
+        """Return the occurrence of a scheduled step that a call means now.
+
+        With a notification open, the occurrence it was opened for; else the
+        next one (the one it was first due at, if it was snoozed before).
+        None without a schedule.
+        """
+        runner = self.runners.get(notification_id)
+        step = runner.steps.get(step_id) if runner else None
+        if step is None or step.schedule is None:
+            return None
+        if self.select(notification_id, step_id, None):
+            return self.last_reached(notification_id, step_id, HISTORY_SCHEDULED)
+        return step.schedule.occurrence
+
+    @callback
+    def snooze_early(
+        self: Engine,
+        notification_id: str,
+        step_id: str,
+        *,
+        until: datetime | None = None,
+        duration: timedelta | None = None,
+    ) -> None:
+        """Snooze a scheduled step before it is due: it comes at another time.
+
+        ``until`` is when it comes; a ``duration`` counts from when it is due
+        now; with neither, the next day at the same time. Snoozed again, it
+        keeps the occurrence it was first due at.
+        """
+        runner = self.runners.get(notification_id)
+        step = runner.steps.get(step_id) if runner else None
+        schedule = step.schedule if step else None
+        if schedule is None or schedule.next is None:
+            raise ServiceValidationError("The step has no schedule")
+        if self.select(notification_id, step_id, None):
+            raise ServiceValidationError("The step has an open notification")
+        if until is None:
+            due = dt_util.as_local(schedule.next)
+            until = (
+                due + duration
+                if duration is not None
+                else snooze_time(due, "tomorrow", due.time())
+            )
+        schedule.postpone(dt_util.as_utc(until))
 
     async def async_press_early(
         self: Engine,
