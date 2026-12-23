@@ -133,6 +133,14 @@
         "entity": {
           "name": "Entity",
           "description": "The entity of a notification started by Notification entities. Without it, every notification of the step."
+        },
+        "due": {
+          "name": "Due",
+          "description": "The day of the occurrence this call is for. With another occurrence open or next (already closed, or moved on), nothing changes and the action fails."
+        },
+        "only_open": {
+          "name": "Only if open",
+          "description": "Fail when the step has no open notification, instead of acting on its next occurrence or only setting the last done."
         }
       }
     },
@@ -147,12 +155,20 @@
         "entity": {
           "name": "Entity",
           "description": "The entity of a notification started by Notification entities. Without it, every notification of the step."
+        },
+        "due": {
+          "name": "Due",
+          "description": "The day of the occurrence this call is for. With another occurrence open or next (already closed, or moved on), nothing changes and the action fails."
+        },
+        "only_open": {
+          "name": "Only if open",
+          "description": "Fail when the step has no open notification, instead of acting on its next occurrence or only setting the last done."
         }
       }
     },
     "snooze": {
       "name": "Snooze",
-      "description": "Snoozes a step. Without a duration or time, until tomorrow.",
+      "description": "Snoozes a step. Without a duration or time, until tomorrow. With nothing open on a scheduled step, it moves the next occurrence, as Snooze on the Upcoming list: a duration counts from when it is due.",
       "fields": {
         "step": {
           "name": "Step",
@@ -169,6 +185,14 @@
         "until": {
           "name": "Until",
           "description": "When the step comes back."
+        },
+        "due": {
+          "name": "Due",
+          "description": "The day of the occurrence this call is for. With another occurrence open or next (already closed, or moved on), nothing changes and the action fails."
+        },
+        "only_open": {
+          "name": "Only if open",
+          "description": "Fail when the step has no open notification, instead of acting on its next occurrence or only setting the last done."
         }
       }
     },
@@ -196,6 +220,12 @@
     },
     "not_a_notification": {
       "message": "{entity_id} is not the sensor of a notification."
+    },
+    "not_open": {
+      "message": "The step has no open notification."
+    },
+    "other_occurrence": {
+      "message": "The step is not due on {due}: that occurrence is already closed or moved on."
     }
   },
   "triggers": {

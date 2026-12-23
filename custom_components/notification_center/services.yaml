@@ -39,6 +39,14 @@ done:
   fields:
     step: *step
     entity: *entity
+    due: &due
+      example: "2026-12-29"
+      selector:
+        date:
+    only_open: &only_open
+      default: false
+      selector:
+        boolean:
 
 clear:
   target:
@@ -48,6 +56,8 @@ clear:
   fields:
     step: *step
     entity: *entity
+    due: *due
+    only_open: *only_open
 
 snooze:
   target:
@@ -63,6 +73,8 @@ snooze:
     until:
       selector:
         datetime:
+    due: *due
+    only_open: *only_open
 
 set_last_done:
   target:

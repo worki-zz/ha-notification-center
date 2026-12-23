@@ -7,7 +7,7 @@ step, the card by its entity.
 
 from __future__ import annotations
 
-from datetime import datetime, timedelta
+from datetime import date, datetime, timedelta
 from typing import Any
 
 from homeassistant.core import HomeAssistant, ServiceCall, callback
@@ -48,10 +48,19 @@ TRIGGER_SCHEMA = cv.make_entity_service_schema(
         vol.Optional("only_me"): cv.boolean,
     }
 )
-CLOSE_SCHEMA = cv.make_entity_service_schema(_COMMON)
+# The occurrence a call means (a date, or a time on that day), and whether
+# it only acts on an open notification: a repeated call then fails instead
+# of closing or moving the next occurrence.
+_GUARDS = {
+    vol.Optional("due"): vol.Any(cv.date, cv.datetime),
+    vol.Optional("only_open", default=False): cv.boolean,
+}
+
+CLOSE_SCHEMA = cv.make_entity_service_schema({**_COMMON, **_GUARDS})
 SNOOZE_SCHEMA = cv.make_entity_service_schema(
     {
         **_COMMON,
+        **_GUARDS,
         vol.Exclusive("duration", "until"): cv.positive_time_period,
         vol.Exclusive("until", "until"): cv.datetime,
     }
@@ -103,6 +112,42 @@ def _when(value: datetime) -> datetime:
     return dt_util.as_utc(value)
 
 
+def _due_date(value: date) -> date:
+    """Return the local day of a ``due``; a naive time is local time."""
+    if isinstance(value, datetime):
+        return dt_util.as_local(_when(value)).date()
+    return value
+
+
+def _check(
+    engine: Engine,
+    notification_id: str,
+    step_id: str,
+    cards: list[Any],
+    call: ServiceCall,
+) -> None:
+    """Fail when the call does not mean what is open or due now.
+
+    ``only_open`` needs an open notification. ``due`` must be the day of
+    the open notification's occurrence, or with none open, of the next
+    occurrence (the one it was first due at, if it was snoozed before).
+    """
+    if call.data.get("only_open") and not cards:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN, translation_key="not_open"
+        )
+    if (value := call.data.get("due")) is None:
+        return
+    due = _due_date(value)
+    occurrence = engine.step_occurrence(notification_id, step_id)
+    if occurrence is None or dt_util.as_local(occurrence).date() != due:
+        raise ServiceValidationError(
+            translation_domain=DOMAIN,
+            translation_key="other_occurrence",
+            translation_placeholders={"due": due.isoformat()},
+        )
+
+
 @callback
 def async_setup_services(hass: HomeAssistant) -> None:
     """Register the actions."""
@@ -132,6 +177,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
     async def done(call: ServiceCall) -> None:
         for engine, notification_id, step_id in await _targets(hass, call):
             cards = engine.select(notification_id, step_id, call.data.get("entity"))
+            _check(engine, notification_id, step_id, cards, call)
             if cards:
                 engine.close_cards(cards, CLOSED_DONE, SOURCE_ACTION, call.context)
             elif engine.has_schedule(notification_id, step_id):
@@ -144,6 +190,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
     async def clear(call: ServiceCall) -> None:
         for engine, notification_id, step_id in await _targets(hass, call):
             cards = engine.select(notification_id, step_id, call.data.get("entity"))
+            _check(engine, notification_id, step_id, cards, call)
             if cards:
                 engine.close_cards(cards, CLOSED_DISMISSED, SOURCE_ACTION, call.context)
             elif engine.has_schedule(notification_id, step_id):
@@ -152,17 +199,26 @@ def async_setup_services(hass: HomeAssistant) -> None:
 
     async def snooze(call: ServiceCall) -> None:
         until: datetime | None = None
-        if (duration := call.data.get("duration")) is not None:
-            until = dt_util.utcnow() + timedelta(seconds=duration.total_seconds())
+        duration: timedelta | None = None
+        if (value := call.data.get("duration")) is not None:
+            duration = timedelta(seconds=value.total_seconds())
+            until = dt_util.utcnow() + duration
         elif (value := call.data.get("until")) is not None:
             until = _when(value)
         for engine, notification_id, step_id in await _targets(hass, call):
-            engine.snooze_cards(
-                engine.select(notification_id, step_id, call.data.get("entity")),
-                until,
-                SOURCE_ACTION,
-                call.context,
-            )
+            cards = engine.select(notification_id, step_id, call.data.get("entity"))
+            _check(engine, notification_id, step_id, cards, call)
+            if cards:
+                engine.snooze_cards(cards, until, SOURCE_ACTION, call.context)
+            elif engine.has_schedule(notification_id, step_id):
+                # Nothing is open: as Snooze on the Upcoming list, a duration
+                # counts from when it is due.
+                engine.snooze_early(
+                    notification_id,
+                    step_id,
+                    until=None if duration is not None else until,
+                    duration=duration,
+                )
 
     async def set_last_done(call: ServiceCall) -> None:
         value = call.data.get("datetime")

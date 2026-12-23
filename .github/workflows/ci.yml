@@ -52,6 +52,11 @@ jobs:
           python-version: "3.14"
           activate-environment: true
       - run: uv pip install -r requirements_test.txt
+      # Hold Home Assistant's own dependencies at the versions it pins: a
+      # newer one (habluetooth 10) breaks the test plugin's patches.
+      - run: >-
+          uv pip install -r requirements_test.txt
+          -c "$(python -c 'import homeassistant, pathlib; print(pathlib.Path(homeassistant.__file__).parent / "package_constraints.txt")')"
       - run: python scripts/check_version.py
       - run: ruff check .
       - run: ruff format --check .

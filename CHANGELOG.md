@@ -1,5 +1,12 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Actions `done`, `clear` and `snooze`: `due` and `only_open`.** `due` names the day of the occurrence a call is for: when that occurrence is already closed or has moved on, nothing changes and the action fails, so a repeated or late call no longer closes or skips the next occurrence of a scheduled step. `only_open: true` fails when the step has nothing open. Calls without them work as before.
+- **Action `snooze` on a scheduled step that is not due yet** moves its next occurrence, as Snooze on Upcoming does: `until` is when it comes, a `duration` counts from when it is due, with neither the next day at the same time. Before, it did nothing.
+
 ## 0.8.11
 
 ### Changed
