@@ -28,8 +28,8 @@ export interface StatusContext {
   text: (text: string | undefined) => string;
   // Undo Done or Dismiss of a scheduled step before it was due.
   undoEarly: (stepId: string) => void;
-  // Dismiss the open notifications of a step; absent when the user may not.
-  dismissStep?: (stepId: string) => void;
+  // Dismiss this notification (its step and entity); absent when the user may not.
+  dismiss?: () => void;
 }
 
 type Tone = "sends" | "waits" | "off";
@@ -224,18 +224,15 @@ function renderStatusBlock(ctx: StatusContext) {
   const { hass, store, data, now } = ctx;
   const card = data.card;
   const [name, text] = statusValue(ctx);
-  // The step has open notifications (this entity's or another's): Dismiss
-  // them all, at the right of the status row.
-  const cards = store.state?.notifications[data.notification.id]?.cards ?? [];
-  const stepOpen = cards.some((item) => item.step_id === data.target.stepId && OPEN.includes(item.status));
-  const dismiss = ctx.dismissStep;
+  // This notification is open: Dismiss it at the right of the status row.
+  const dismiss = ctx.dismiss;
   const rows = [
-    dismiss && stepOpen
+    dismiss && card && OPEN.includes(card.status)
       ? html`<ha-list-item-base>
           <ha-icon slot="start" class="row-icon" .icon=${STATUS_ICONS[data.status]}></ha-icon>
           <span slot="headline">${name}</span>
           ${text ? html`<span slot="supporting-text">${text}</span>` : nothing}
-          <ha-button slot="end" appearance="plain" @click=${() => dismiss(data.target.stepId)}>Dismiss</ha-button>
+          <ha-button slot="end" appearance="plain" @click=${dismiss}>Dismiss</ha-button>
         </ha-list-item-base>`
       : row(STATUS_ICONS[data.status], name, text),
   ];
