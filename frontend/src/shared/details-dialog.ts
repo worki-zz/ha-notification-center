@@ -463,6 +463,18 @@ export class NcDetailsDialog extends LitElement {
     });
   }
 
+  // Every open notification of the step, any entity (admins only, as the
+  // menu's Dismiss); a scheduled step keeps its next occurrence.
+  private _dismissStep(data: DetailsData, stepId: string): void {
+    void this._run(async () => {
+      await this.hass!.callWS({
+        type: `${DOMAIN}/notification/dismiss`,
+        notification_id: data.notification.id,
+        step_id: stepId,
+      });
+    });
+  }
+
   private _renderStatus(data: DetailsData) {
     return html`<div class="summary">
         ${this._icon(data, false)}
@@ -481,6 +493,7 @@ export class NcDetailsDialog extends LitElement {
           moreInfo: (entityId) => this._moreInfo(entityId),
           text: (text) => this._text(text),
           undoEarly: (stepId) => this._undoEarly(data, stepId),
+          dismissStep: this.hass!.user?.is_admin ? (stepId) => this._dismissStep(data, stepId) : undefined,
         })}
       </div>`;
   }

@@ -6,6 +6,7 @@
 
 - **Actions `done`, `clear` and `snooze`: `due` and `only_open`.** `due` names the day of the occurrence a call is for: when that occurrence is already closed or has moved on, nothing changes and the action fails, so a repeated or late call no longer closes or skips the next occurrence of a scheduled step. `only_open: true` fails when the step has nothing open. Calls without them work as before.
 - **Action `snooze` on a scheduled step that is not due yet** moves its next occurrence, as Snooze on Upcoming does: `until` is when it comes, a `duration` counts from when it is due, with neither the next day at the same time. Before, it did nothing.
+- **Notification status: Dismiss.** While a step has open notifications (active, waiting or snoozed), its status row has a *Dismiss* button on the right for admins. It dismisses every open notification of that step, as *Dismiss notifications (step N)* of the menu does; a scheduled step keeps its next occurrence.
 
 ## 0.8.11
 
