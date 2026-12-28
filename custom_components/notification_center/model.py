@@ -62,6 +62,8 @@ GENERAL_CATEGORY_ID: Final = "general"
 # keyed by its id.
 CHANNEL_DASHBOARD: Final = "dashboard"
 CHANNEL_PUSH: Final = "push"
+# The todo app: a card becomes a task there (see todo.py).
+CHANNEL_TODO: Final = "todo"
 CHANNEL_LIGHT_PREFIX: Final = "light:"
 CHANNEL_SPEAKER_PREFIX: Final = "speaker:"
 CHANNEL_SIREN_PREFIX: Final = "siren:"
@@ -489,6 +491,12 @@ _CHANNEL_EXTRA: dict[str, dict[Any, Any]] = {
         vol.Optional("read_name"): cv.boolean,
         vol.Optional("read_info"): cv.boolean,
     },
+    CHANNEL_TODO: {
+        # The list and the assignee a task starts with (empty: the todo
+        # app's default list, nobody); the todo app may change both per task.
+        vol.Optional("list"): _optional(cv.entity_domain("todo")),
+        vol.Optional("assignee"): _optional(cv.entity_domain("person")),
+    },
     CHANNEL_PUSH: {
         vol.Optional("priority"): vol.In(PUSH_PRIORITIES),
         # On: when the card closes, the push stays on the phone, silently
@@ -500,7 +508,7 @@ _CHANNEL_EXTRA: dict[str, dict[Any, Any]] = {
 
 def channel_kind(key: str) -> str | None:
     """Return the kind of channel a key names, or None if it is not one."""
-    if key in (CHANNEL_DASHBOARD, CHANNEL_PUSH):
+    if key in (CHANNEL_DASHBOARD, CHANNEL_PUSH, CHANNEL_TODO):
         return key
     if key.startswith(CHANNEL_LIGHT_PREFIX):
         return "light"
@@ -522,7 +530,7 @@ def _channels(value: Any) -> dict[str, dict[str, Any]]:
         kind = channel_kind(str(key))
         if kind is None:
             raise vol.Invalid(
-                f"unknown channel '{key}': use dashboard, push, "
+                f"unknown channel '{key}': use dashboard, push, todo, "
                 "light:<id>, speaker:<id> or siren:<id>"
             )
         schema = vol.Schema({**_CHANNEL_COMMON, **_CHANNEL_EXTRA[kind]})
@@ -563,47 +571,6 @@ def _audience(value: Any) -> dict[str, dict[str, bool]]:
 
 
 # ---------------------------------------------------------------------------
-# Todo app
-
-# A category's Todo app row: whether its notifications show in the todo app as
-# tasks, and the list and assignee a task starts with (empty: the todo app's
-# default list, nobody). The todo app may change both per occurrence.
-CATEGORY_TODO_SCHEMA = vol.Schema(
-    {
-        vol.Optional("enabled", default=False): cv.boolean,
-        vol.Optional("list"): _optional(cv.entity_domain("todo")),
-        vol.Optional("assignee"): _optional(cv.entity_domain("person")),
-    }
-)
-# A notification's: each key left out (or None) is the category's.
-NOTIFICATION_TODO_SCHEMA = vol.Schema(
-    {
-        vol.Optional("enabled"): _optional(cv.boolean),
-        vol.Optional("list"): _optional(cv.entity_domain("todo")),
-        vol.Optional("assignee"): _optional(cv.entity_domain("person")),
-    }
-)
-TODO_KEYS: Final = ("enabled", "list", "assignee")
-
-
-def todo_settings(
-    notification: Mapping[str, Any] | None, category: Mapping[str, Any] | None
-) -> dict[str, Any]:
-    """Return a notification's Todo app settings with what it inherits.
-
-    Key by key, the notification's own value wins over its category's.
-    """
-    own = (notification or {}).get("todo") or {}
-    base = (category or {}).get("todo") or {}
-    result: dict[str, Any] = {}
-    for key in TODO_KEYS:
-        value = own.get(key)
-        result[key] = value if value is not None else base.get(key)
-    result["enabled"] = bool(result["enabled"])
-    return result
-
-
-# ---------------------------------------------------------------------------
 # Categories
 
 
@@ -623,7 +590,6 @@ CATEGORY_SCHEMA = _with_id(
         vol.Optional("highlight", default="none"): _highlight,
         # What the speakers play.
         vol.Optional("chime"): _optional(_id),
-        vol.Optional("todo", default=dict): CATEGORY_TODO_SCHEMA,
         vol.Optional("buttons", default=list): _category_buttons_late,
         vol.Optional("audience", default=dict): _audience,
         vol.Optional("channels", default=dict): _channels,
@@ -1311,7 +1277,6 @@ NOTIFICATION_SCHEMA = _with_id(
         vol.Optional("color"): _optional(cv.string),
         vol.Optional("highlight"): _optional(_highlight),
         vol.Optional("chime"): _optional(_id),
-        vol.Optional("todo"): _optional(NOTIFICATION_TODO_SCHEMA),
         vol.Optional("entities", default=list): vol.All(
             cv.ensure_list, [ENTITY_SCHEMA]
         ),
@@ -1414,7 +1379,7 @@ def _check_references(config: ConfigData) -> None:
                 _path("modes", mode["name"], "condition") + ": required"
             )
 
-    channels = {CHANNEL_DASHBOARD, CHANNEL_PUSH}
+    channels = {CHANNEL_DASHBOARD, CHANNEL_PUSH, CHANNEL_TODO}
     for section, prefix in DEVICE_PREFIXES.items():
         channels.update(prefix + item["id"] for item in config[section])
     chimes = {chime["id"] for chime in config["chimes"]} | set(BUILTIN_CHIMES)

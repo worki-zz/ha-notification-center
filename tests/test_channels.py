@@ -222,7 +222,7 @@ async def test_snapshot_lists_every_channel(center: Center) -> None:
 
     snapshot = center.engine.snapshot()["notifications"][nid]
     card = snapshot["cards"][0]
-    assert set(card["channels"]) == {"dashboard", "push"}
+    assert set(card["channels"]) == {"dashboard", "push", "todo"}
     push = card["channels"]["push"]
     assert push["people"] == ["person.a", "person.b"]
     assert push["no_phone"] == ["person.b"]

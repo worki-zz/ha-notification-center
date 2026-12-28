@@ -33,6 +33,7 @@ from .listed import ListedMatcher, matching_entities
 from .model import (
     CHANNEL_DASHBOARD,
     CHANNEL_PUSH,
+    CHANNEL_TODO,
     DEVICE_PREFIXES,
     ENTITIES_KINDS,
     notification_states,
@@ -321,6 +322,10 @@ class EngineQueries:
         """Return a notification's category (General when it has none)."""
         return self._category_of(notification)
 
+    def save_soon(self: Engine) -> None:
+        """Save the cards after a short delay."""
+        self._save()
+
     def todo_cards(self: Engine, notification_id: str) -> list[Card]:
         """Return the cards a todo app sees: open, done or dismissed today."""
         return self._details_cards(notification_id)
@@ -498,7 +503,7 @@ class EngineQueries:
         Push also lists the people it would go to who have no phone set.
         """
         config = self._config
-        keys = [CHANNEL_DASHBOARD, CHANNEL_PUSH]
+        keys = [CHANNEL_DASHBOARD, CHANNEL_PUSH, CHANNEL_TODO]
         for section, prefix in DEVICE_PREFIXES.items():
             keys.extend(prefix + item["id"] for item in config.get(section, []))
         phones = {

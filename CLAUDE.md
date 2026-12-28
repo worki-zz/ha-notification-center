@@ -42,7 +42,7 @@ Python backend in `custom_components/notification_center/`, TypeScript (Lit) fro
 | `services.py` (+ `services.yaml`) | Actions |
 | `websocket_api.py` | Websocket commands for the panel; the YAML export download view |
 | `issues.py`, `diagnostics.py` | Repairs issues, diagnostics download |
-| `todo.py` | Todo app: `get_tasks` items (`tasks`), `TodoFeed` firing `notification_center_task_updated`; settings inherit via `model.todo_settings` |
+| `todo.py` | Todo app channel: `get_tasks` items (`tasks`; a card is a task once the channel sent it, `Card.todo_sent`), `TodoFeed` firing `notification_center_task_updated` |
 | `images.py` | Image of a step: stills taken at activation, kept a week, served behind the login |
 | `media_source.py`, `sounds/` | Built-in sounds |
 | `frontend_setup.py` | Registers panel and card |
@@ -61,7 +61,7 @@ Python backend in `custom_components/notification_center/`, TypeScript (Lit) fro
   editors; Show when / Ignore audience fields (`nc-options.ts`).
 - `panel/notification-center-panel.ts`: the panel shell; `settings-page.ts`: Notifications
   list and settings tabs; `settings-*.ts`: General subpages (general, modes, people, lights,
-  sound, colors, todo); `todo-field.ts` (the Todo app row of the category and notification editors); `category-editor.ts`; `audience-table.ts`, `channel-table.ts` (Audience and Channels tables), `channel-helpers.ts` (their counts, names and summaries), `table-styles.ts`;
+  sound, colors, todo); `category-editor.ts`; `audience-table.ts`, `channel-table.ts` (Audience and Channels tables), `channel-helpers.ts` (their counts, names and summaries), `table-styles.ts`;
   `notification-menu.ts` (the ... menu of the list and the editor), `category-menu.ts` (the same for a category);
   `ha-elements.ts`, `fields.ts`, `confirm.ts`, `dialog-back.ts`, `leave-guard.ts` (Back with unsaved changes): shared UI helpers.
 - `panel/editor/`: notification editor (`notification-editor.ts`), its Entities block

@@ -6,7 +6,7 @@
 import { LitElement, css, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
-import { DOMAIN, type NotificationCenterConfig, effectiveTodo } from "../shared/config";
+import { CHANNEL_TODO, DOMAIN, type NotificationCenterConfig } from "../shared/config";
 import { errorText, navigate } from "../shared/live";
 import type { HomeAssistant } from "../shared/types";
 import { VERSION } from "../shared/version";
@@ -32,12 +32,16 @@ function soundSummary(config: NotificationCenterConfig): string {
   return shown.length ? shown.join(", ") : "No speakers or sirens";
 }
 
-/** How many notifications show in the todo app. */
+/** How many notifications show in the todo app (a step with its channel on). */
 function todoSummary(config: NotificationCenterConfig): string {
   const categories = new Map(config.categories.map((category) => [category.id, category]));
-  const on = config.notifications.filter(
-    (item) => item.enabled && effectiveTodo(item.todo, categories.get(item.category)?.todo).enabled,
-  ).length;
+  const on = config.notifications.filter((item) => {
+    const base = categories.get(item.category)?.channels?.[CHANNEL_TODO]?.modes ?? [];
+    return (
+      item.enabled &&
+      item.steps.some((step) => (step.channels?.[CHANNEL_TODO]?.modes ?? base).length > 0)
+    );
+  }).length;
   return on ? count(on, "notification", "notifications") : "Off";
 }
 

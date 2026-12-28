@@ -42,7 +42,6 @@ import {
 import { confirmDialog } from "./confirm";
 import { LeaveGuard } from "./leave-guard";
 import { chimeField, colorField, highlightField } from "./color-field";
-import { todoRow } from "./todo-field";
 import { field, subpageTitle } from "./fields";
 import { BLOCK_INTROS, BLOCK_STYLES, block } from "./editor/block";
 import {
@@ -366,7 +365,7 @@ export class NcCategoryEditor extends LitElement {
         "Channels",
         channelCount(channelsOf(this.hass, this.config), draft.channels, undefined),
         () =>
-          html`<div class="block"><nc-channel-table
+          html`<nc-channel-table
             .hass=${this.hass}
             .narrow=${this.narrow}
             .modes=${this.config?.modes ?? []}
@@ -380,10 +379,7 @@ export class NcCategoryEditor extends LitElement {
               ev.stopPropagation();
               this._change({ channels: ev.detail.value });
             }}
-          ></nc-channel-table>
-          ${todoRow(this.hass, draft.todo, (value) =>
-            this._change({ todo: { ...value, enabled: Boolean(value.enabled) } }),
-          )}</div>`,
+          ></nc-channel-table>`,
       )}
       ${this._panel(
         "audience",

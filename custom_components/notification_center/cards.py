@@ -101,6 +101,9 @@ class Card:
     # stored: the push waits for it).
     image: str | None = None
     image_pending: bool = False
+    # The Todo app channel sent it: it is a task of the todo app until it
+    # closes, whatever the home mode does later.
+    todo_sent: bool = False
 
     @property
     def key(self) -> CardKey:
@@ -152,6 +155,7 @@ class Card:
             "expires_as": self.expires_as,
             "active_since": to_iso(self.active_since),
             "image": self.image,
+            "todo_sent": self.todo_sent,
         }
 
     @classmethod
@@ -188,6 +192,7 @@ class Card:
             expires_as=data.get("expires_as") or CLOSED_DISMISSED,
             active_since=parse_iso(data.get("active_since")),
             image=data.get("image"),
+            todo_sent=bool(data.get("todo_sent", False)),
         )
 
 
