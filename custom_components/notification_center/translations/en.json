@@ -227,6 +227,10 @@
           "description": "The day of the occurrence this call is for. With another occurrence open or next (already closed, or moved on), nothing changes and the action fails."
         }
       }
+    },
+    "get_tasks": {
+      "name": "Get tasks",
+      "description": "Returns the tasks of the notifications switched on for the todo app."
     }
   },
   "exceptions": {

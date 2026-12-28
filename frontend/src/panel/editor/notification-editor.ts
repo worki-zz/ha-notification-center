@@ -30,6 +30,7 @@ import type { NotificationViewData } from "../../shared/notification-view";
 import { isTemplate, plainPlaceholders } from "../../shared/text";
 import type { HomeAssistant } from "../../shared/types";
 import { chimeField, colorField, highlightField } from "../color-field";
+import { todoRow } from "../todo-field";
 import { confirmDialog } from "../confirm";
 import { LeaveGuard } from "../leave-guard";
 import { type FieldOptions, field, iconSelect, subpageTitle } from "../fields";
@@ -735,6 +736,7 @@ export class NcNotificationEditor extends LitElement {
             )
           : nothing}
       </div>
+      ${todoRow(this.hass, draft.todo, (value) => this._change({ todo: value }), category?.todo ?? null)}
     </div>`;
   }
 

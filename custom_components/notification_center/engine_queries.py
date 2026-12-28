@@ -308,6 +308,29 @@ class EngineQueries:
         order = {step["id"]: index for index, step in enumerate(notification["steps"])}
         return sorted(cards, key=lambda card: (order.get(card.step_id, 0), card.since))
 
+    # -- Todo app -------------------------------------------------------------
+
+    @property
+    def config(self: Engine) -> dict[str, Any]:
+        """Return the configuration the engine runs."""
+        return self._config
+
+    def category_of(
+        self: Engine, notification: Mapping[str, Any]
+    ) -> dict[str, Any] | None:
+        """Return a notification's category (General when it has none)."""
+        return self._category_of(notification)
+
+    def todo_cards(self: Engine, notification_id: str) -> list[Card]:
+        """Return the cards a todo app sees: open, done or dismissed today."""
+        return self._details_cards(notification_id)
+
+    def todo_due_steps(
+        self: Engine, notification_id: str
+    ) -> list[tuple[str, datetime]]:
+        """Return the scheduled steps as Upcoming and Schedule show them."""
+        return [(step.step_id, due) for step, due in self._due_steps(notification_id)]
+
     def top_card(self: Engine, notification_id: str) -> Card | None:
         """Return the card a notification shows first."""
         cards = self._visible_cards(notification_id)

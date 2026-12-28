@@ -99,6 +99,8 @@ SERVICE_CLEAR: Final = "clear"
 SERVICE_SNOOZE: Final = "snooze"
 SERVICE_SET_LAST_DONE: Final = "set_last_done"
 SERVICE_UNDO: Final = "undo"
+# The todo app reads its tasks.
+SERVICE_GET_TASKS: Final = "get_tasks"
 
 # Snooze time of "Tomorrow" when the step is not scheduled.
 DEFAULT_SNOOZE_TOMORROW_AT: Final = "08:00"

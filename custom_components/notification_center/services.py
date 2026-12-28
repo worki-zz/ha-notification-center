@@ -8,9 +8,15 @@ step, the card by its entity.
 from __future__ import annotations
 
 from datetime import date, datetime, timedelta
-from typing import Any
+from typing import Any, cast
 
-from homeassistant.core import HomeAssistant, ServiceCall, callback
+from homeassistant.core import (
+    HomeAssistant,
+    ServiceCall,
+    ServiceResponse,
+    SupportsResponse,
+    callback,
+)
 from homeassistant.exceptions import ServiceValidationError
 import homeassistant.helpers.config_validation as cv
 from homeassistant.helpers.service import async_extract_entity_ids
@@ -24,6 +30,7 @@ from .const import (
     DOMAIN,
     SERVICE_CLEAR,
     SERVICE_DONE,
+    SERVICE_GET_TASKS,
     SERVICE_SET_LAST_DONE,
     SERVICE_SNOOZE,
     SERVICE_TRIGGER,
@@ -33,6 +40,7 @@ from .const import (
 from .engine import Engine, async_get_engine
 from .push import person_of_user
 from .scheduler import HISTORY_SCHEDULED
+from .todo import tasks
 
 _STEP = vol.All(vol.Coerce(int), vol.Range(min=1))
 
@@ -270,3 +278,14 @@ def async_setup_services(hass: HomeAssistant) -> None:
     ]
     for name, handler, schema in handlers:
         hass.services.async_register(DOMAIN, name, handler, schema=schema)
+
+    async def get_tasks(call: ServiceCall) -> ServiceResponse:
+        return cast(ServiceResponse, {"tasks": tasks(_engine(hass))})
+
+    hass.services.async_register(
+        DOMAIN,
+        SERVICE_GET_TASKS,
+        get_tasks,
+        schema=cast(Any, vol.Schema({})),
+        supports_response=SupportsResponse.ONLY,
+    )

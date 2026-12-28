@@ -227,6 +227,10 @@
           "description": "Annak az alkalomnak a napja, amelyre a hívás vonatkozik. Ha más alkalom van nyitva vagy következik (már lezárult, vagy továbblépett), nem változik semmi, és az action hibát ad."
         }
       }
+    },
+    "get_tasks": {
+      "name": "Feladatok lekérése",
+      "description": "Visszaadja a todo apphoz bekapcsolt értesítések feladatait."
     }
   },
   "exceptions": {
