@@ -1,8 +1,12 @@
-"""The todo app's view of the notifications: tasks, and an event when one changes.
+"""The Todo app channel: tasks for a todo app, and an event when one changes.
 
-A notification whose Todo app setting is on (its own, or its category's) is
-given to a todo app as tasks: one per card (open, done or dismissed today)
-and one per next occurrence of each scheduled step without an open card. The
+A step whose Todo app channel is on (ticked in a home mode, its own setting
+or its category's) is given to a todo app as tasks. A card becomes a task
+when the channel sends it, as a push is sent: its home mode is ticked, its
+delay has passed and someone of its audience is in a ticked state. From then
+on it stays a task until it closes (done or dismissed today stay too), even
+when the home mode changes. A scheduled step is a task ahead of time: its
+next occurrence while nothing is open, then its card. The
 todo app reads them with the ``get_tasks`` action and follows the
 ``notification_center_task_updated`` event; it changes them with the usual
 actions (done, clear, snooze, ...). Notification Center never depends on it.
@@ -18,9 +22,18 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 
 from .cards import Card, to_iso
-from .const import CLOSED_DONE, PANEL_URL_PATH, STATE_SCHEDULED, STATE_UPCOMING
+from .channels import channel_settings
+from .const import (
+    CLOSED_DONE,
+    PANEL_ICON,
+    PANEL_URL_PATH,
+    STATE_ACTIVE,
+    STATE_SCHEDULED,
+    STATE_UPCOMING,
+)
 from .device_colors import color_of
-from .model import effective_buttons, snooze_options, todo_settings
+from .model import CHANNEL_TODO, effective_buttons, snooze_options
+from .push import color_hex
 from .render import render_text
 
 if TYPE_CHECKING:
@@ -29,6 +42,19 @@ if TYPE_CHECKING:
 EVENT_TASK_UPDATED: Final = "notification_center_task_updated"
 
 _PANEL: Final = f"/{PANEL_URL_PATH}"
+
+# How Notification Center itself looks in the todo app: its sidebar icon and
+# the colour of its brand icon (Home Assistant's deep purple).
+SOURCE: Final = {
+    "name": "Notification Center",
+    "icon": PANEL_ICON,
+    "color": "#673ab7",
+}
+
+
+def _hex(color: str | None, colors: list[dict[str, Any]]) -> str | None:
+    """Return a colour (a system colour's name or an own colour's id) as #rrggbb."""
+    return color_hex(color, colors).lower() if color else None
 
 
 def task_key(
@@ -88,41 +114,42 @@ def _notification_tasks(
     engine: Engine, notification: dict[str, Any], tag: bool
 ) -> list[dict[str, Any]]:
     category = engine.category_of(notification)
-    settings = todo_settings(notification, category)
-    if not settings["enabled"]:
-        return []
     nid = notification["id"]
+    steps: dict[str, tuple[int, dict[str, Any], dict[str, Any]]] = {}
+    for number, step in enumerate(notification["steps"], start=1):
+        settings = channel_settings(category, step, CHANNEL_TODO)
+        if step.get("enabled", True) and settings and settings.get("modes"):
+            steps[step["id"]] = (number, step, settings)
+    if not steps:
+        return []
     weekend = dt_util.now().weekday() >= 5
     end_of_today = dt_util.start_of_local_day() + timedelta(days=1)
-    steps = {
-        step["id"]: (number, step)
-        for number, step in enumerate(notification["steps"], start=1)
-    }
     cat = category or {}
+    colors = engine.config["colors"]
     base = {
         "notification_id": nid,
         "sensor": engine.entity_id_of(nid),
         "title": notification["name"],
-        "icon": notification.get("icon") or cat.get("icon"),
-        "color": color_of(notification, category),
+        "icon": notification.get("icon") or cat.get("icon") or None,
+        "color": _hex(color_of(notification, category), colors),
         "category": {
             "id": cat.get("id"),
             "name": cat.get("name"),
             "icon": cat.get("icon"),
-            "color": cat.get("color"),
+            "color": _hex(cat.get("color"), colors),
             **({"tag": cat.get("name")} if tag else {}),
         },
-        "list": settings["list"],
-        "assignee": settings["assignee"],
     }
 
     def step_fields(step_id: str, entity_id: str | None) -> dict[str, Any]:
-        number, step = steps[step_id]
+        number, step, settings = steps[step_id]
         return {
             "step_id": step_id,
             "step": number,
             "entity": entity_id,
             "schedule": (step.get("activation") or {}).get("schedule"),
+            "list": settings.get("list"),
+            "assignee": settings.get("assignee"),
             "last_done": to_iso(engine.last_reached(nid, step_id, CLOSED_DONE)),
             "buttons": _buttons(category, step, weekend),
             "details_path": details_path(nid, step_id, entity_id),
@@ -130,7 +157,11 @@ def _notification_tasks(
         }
 
     items: list[dict[str, Any]] = []
-    cards = [card for card in engine.todo_cards(nid) if card.step_id in steps]
+    cards = [
+        card
+        for card in engine.todo_cards(nid)
+        if card.step_id in steps and _is_task(engine, card, steps[card.step_id][1])
+    ]
     items.extend(
         {
             "key": task_key(nid, card.step_id, card.entity_id, card.since),
@@ -140,7 +171,7 @@ def _notification_tasks(
         }
         for card in cards
     )
-    open_steps = {card.step_id for card in cards if card.is_open}
+    open_steps = {card.step_id for card in engine.todo_cards(nid) if card.is_open}
     for step_id, due in engine.todo_due_steps(nid):
         if step_id in open_steps or step_id not in steps:
             continue
@@ -169,6 +200,24 @@ def _notification_tasks(
             }
         )
     return items
+
+
+def _is_task(engine: Engine, card: Card, step: dict[str, Any]) -> bool:
+    """Return whether a card is a task of the todo app (and remember it).
+
+    A card of a scheduled step is one already: its occurrence was a task
+    before it was due.
+    """
+    if card.todo_sent:
+        return True
+    scheduled = (step.get("activation") or {}).get("type") == "schedule"
+    if scheduled and card.is_open:
+        return True
+    if card.status == STATE_ACTIVE and engine.channel_view(card, CHANNEL_TODO).sends:
+        card.todo_sent = True
+        engine.save_soon()
+        return True
+    return False
 
 
 def _card_fields(card: Card) -> dict[str, Any]:

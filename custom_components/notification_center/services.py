@@ -40,7 +40,7 @@ from .const import (
 from .engine import Engine, async_get_engine
 from .push import person_of_user
 from .scheduler import HISTORY_SCHEDULED
-from .todo import tasks
+from .todo import SOURCE, tasks
 
 _STEP = vol.All(vol.Coerce(int), vol.Range(min=1))
 
@@ -280,7 +280,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         hass.services.async_register(DOMAIN, name, handler, schema=schema)
 
     async def get_tasks(call: ServiceCall) -> ServiceResponse:
-        return cast(ServiceResponse, {"tasks": tasks(_engine(hass))})
+        return cast(ServiceResponse, {"source": SOURCE, "tasks": tasks(_engine(hass))})
 
     hass.services.async_register(
         DOMAIN,

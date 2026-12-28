@@ -8,10 +8,7 @@ from homeassistant.core import Event, HomeAssistant
 import pytest
 
 from custom_components.notification_center.const import DOMAIN
-from custom_components.notification_center.model import (
-    ConfigValidationError,
-    todo_settings,
-)
+from custom_components.notification_center.model import ConfigValidationError
 from custom_components.notification_center.todo import EVENT_TASK_UPDATED
 
 from .common import Center, state_trigger, step
@@ -27,47 +24,33 @@ async def get_tasks(hass: HomeAssistant) -> list[dict[str, Any]]:
         DOMAIN, "get_tasks", {}, blocking=True, return_response=True
     )
     assert response is not None
+    assert response["source"]["icon"] == "mdi:message-bulleted"  # type: ignore[index,call-overload]
     tasks: list[dict[str, Any]] = response["tasks"]  # type: ignore[assignment]
     return tasks
 
 
 async def switch_general_on(center: Center, **todo: Any) -> None:
     general = center.manager.config["categories"][0]
+    channels = {**general["channels"], "todo": {"modes": ["home"], **todo}}
     await center.manager.async_update(
-        "categories", general["id"], {**general, "todo": {"enabled": True, **todo}}
+        "categories", general["id"], {**general, "channels": channels}
     )
     await center.hass.async_block_till_done()
-
-
-def test_todo_settings_inherit_key_by_key() -> None:
-    category = {"todo": {"enabled": True, "list": "todo.home", "assignee": None}}
-    assert todo_settings({}, category) == {
-        "enabled": True,
-        "list": "todo.home",
-        "assignee": None,
-    }
-    own = {"todo": {"enabled": None, "assignee": "person.parent"}}
-    assert todo_settings(own, category) == {
-        "enabled": True,
-        "list": "todo.home",
-        "assignee": "person.parent",
-    }
-    assert not todo_settings({"todo": {"enabled": False}}, category)["enabled"]
-    # Off when nothing sets it.
-    assert todo_settings({}, {}) == {"enabled": False, "list": None, "assignee": None}
 
 
 async def test_defaults_and_validation(center: Center) -> None:
     config = center.manager.config
     assert config["general"]["todo"] == {"category_tag": False}
-    assert config["categories"][0]["todo"] == {"enabled": False}
+    assert "todo" not in config["categories"][0]["channels"]
     nid = await center.add("Bin", step())
-    assert "todo" not in center.manager.config["notifications"][0]
     with pytest.raises(ConfigValidationError):
         await center.manager.async_update(
             "notifications",
             nid,
-            {"name": "Bin", "steps": [step()], "todo": {"list": "sensor.x"}},
+            {
+                "name": "Bin",
+                "steps": [step(channels={"todo": {"list": "sensor.x"}})],
+            },
         )
 
 
@@ -88,9 +71,14 @@ async def test_scheduled_and_open_tasks(hass: HomeAssistant, center: Center) -> 
                 "triggers": [state_trigger("input_boolean.door")],
             },
         ),
-        todo={"assignee": "person.parent", "list": None},
     )
-    await center.add("Hidden", step(), todo={"enabled": False})
+    door_step = center.manager.config["notifications"][1]["steps"][0]
+    door_step["channels"] = {"todo": {"assignee": "person.parent"}}
+    door = center.manager.config["notifications"][1]
+    await center.manager.async_update(
+        "notifications", door_id, {**door, "steps": [door_step]}
+    )
+    await center.add("Hidden", step(channels={"todo": {"modes": []}}))
 
     tasks = await get_tasks(hass)
     assert [task["notification_id"] for task in tasks] == [bin_id]
@@ -104,6 +92,9 @@ async def test_scheduled_and_open_tasks(hass: HomeAssistant, center: Center) -> 
     assert task["list"] == "todo.home"
     assert task["assignee"] is None
     assert task["category"]["name"] == "General"
+    # Colours as #rrggbb (General is blue), icons as mdi names.
+    assert task["color"] == task["category"]["color"] == "#2196f3"
+    assert task["icon"] == "mdi:bell"
     assert "tag" not in task["category"]
     # The buttons switched on in the category: only Done by default.
     assert task["buttons"] == {"done": True, "dismiss": False, "snooze": []}
@@ -119,7 +110,7 @@ async def test_scheduled_and_open_tasks(hass: HomeAssistant, center: Center) -> 
     assert door["status"] == "active"
     assert door["message"] == "Door open"
     assert door["assignee"] == "person.parent"
-    assert door["list"] == "todo.home"
+    assert door["list"] == "todo.home"  # the category's
     assert door["active_since"] is not None
 
     # A done card stays until midnight, as done.
@@ -168,8 +159,54 @@ async def test_task_updated_event(hass: HomeAssistant, center: Center) -> None:
 
     # Switched off: the task goes away.
     notification = center.manager.config["notifications"][0]
+    steps = [{**notification["steps"][0], "channels": {"todo": {"modes": []}}}]
     await center.manager.async_update(
-        "notifications", nid, {**notification, "todo": {"enabled": False}}
+        "notifications", nid, {**notification, "steps": steps}
     )
     await hass.async_block_till_done()
     assert events[-1].data == {"key": key, "task": None, "removed": True}
+
+
+async def test_home_mode_decides_when_a_task_comes(
+    hass: HomeAssistant, center: Center
+) -> None:
+    """As a push: sent in a ticked home mode, then it stays."""
+    await center.set("input_boolean.night", "on")
+    await center.manager.async_create(
+        "modes",
+        {
+            "name": "Night",
+            "condition": {
+                "type": "state",
+                "entity_id": "input_boolean.night",
+                "state": "on",
+            },
+        },
+    )
+    await hass.async_block_till_done()
+    await switch_general_on(center)
+    current = center.engine.modes.current
+    assert current is not None
+    assert current["name"] == "Night"
+    await center.add(
+        "Door",
+        step(
+            activation={
+                "type": "triggers",
+                "triggers": [state_trigger("input_boolean.door")],
+            }
+        ),
+    )
+    await center.set("input_boolean.door", "off")
+    await center.set("input_boolean.door", "on")
+    # Ticked only in Home mode: not a task in Night mode.
+    assert await get_tasks(hass) == []
+
+    await center.set("input_boolean.night", "off")
+    assert [task["status"] for task in await get_tasks(hass)] == ["active"]
+    card = next(iter(center.engine.cards.values()))
+    assert card.todo_sent
+
+    # Back in Night mode it stays a task.
+    await center.set("input_boolean.night", "on")
+    assert [task["status"] for task in await get_tasks(hass)] == ["active"]

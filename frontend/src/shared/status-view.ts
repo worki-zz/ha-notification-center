@@ -56,6 +56,7 @@ const STATUS_ICONS: Record<DetailsData["status"], string> = {
 const KIND_TITLES: Record<ChannelKind, string> = {
   dashboard: "Dashboard",
   push: "Push",
+  todo: "Todo app",
   light: "Lights",
   speaker: "Speakers",
   siren: "Sirens",

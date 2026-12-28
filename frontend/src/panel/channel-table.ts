@@ -6,7 +6,7 @@ import { customElement, property, state } from "lit/decorators.js";
 import { PUSH_PRIORITIES, PUSH_PRIORITY_DEFAULT, type PushPriority, type ChannelSettings, type Duration, type Mode, type NotificationCenterConfig } from "../shared/config";
 import { errorText } from "../shared/live";
 import type { HomeAssistant } from "../shared/types";
-import { type ChannelInfo, channelIcon, testButton, testChannel } from "./devices";
+import { type ChannelInfo, channelIcon, entityName, testButton, testChannel } from "./devices";
 import { entityDisplay } from "./editor/model";
 import { field, inheritField, restoreButton } from "./fields";
 import { STATUS_STYLES, renderStatus } from "./status";
@@ -311,7 +311,7 @@ export class NcChannelTable extends LitElement {
     const ownDelay = this._own(key).delay;
     const when =
       ownDelay === undefined ? undefined : hasDelay(ownDelay) ? "after" : "now";
-    const device = channel.kind && channel.kind !== "dashboard";
+    const device = channel.kind && channel.kind !== "dashboard" && channel.kind !== "todo";
     return html`<ha-dialog
       open
       width="medium"
@@ -425,6 +425,7 @@ export class NcChannelTable extends LitElement {
         ${channel.kind === "speaker" ? this._renderSpeaker(key, settings) : nothing}
         ${channel.kind === "push" ? this._renderPriority(key, settings) : nothing}
         ${channel.kind === "push" ? this._renderKeep(key) : nothing}
+        ${channel.kind === "todo" ? this._renderTodo(key) : nothing}
       </div>
       <ha-dialog-footer slot="footer">
         <ha-button slot="primaryAction" @click=${() => (this._open = undefined)}
@@ -465,6 +466,39 @@ export class NcChannelTable extends LitElement {
       (value) => this._set(key, { priority: value }),
       PUSH_PRIORITY_INFO[priority].help,
     );
+  }
+
+  // The todo app: the list and the assignee a task starts with; the todo
+  // app may change both per task.
+  private _renderTodo(key: string) {
+    const own = this._own(key);
+    const inherited = this._inherited(key);
+    const name = (entityId: unknown, empty: string) =>
+      typeof entityId === "string" && entityId ? entityName(this.hass, entityId) : empty;
+    const picker = (
+      name_: "list" | "assignee",
+      domain: string,
+      label: string,
+      empty: string,
+    ) =>
+      field(
+        this.hass,
+        { entity: { filter: { domain } } },
+        (own[name_] as string | undefined) ?? "",
+        label,
+        (value) => this._set(key, { [name_]: (value as string) || undefined }),
+        {
+          helper: own[name_]
+            ? undefined
+            : this._isStep
+              ? `Default: ${name(inherited[name_], empty)}`
+              : `Empty: ${empty}`,
+        },
+      );
+    return html`<div class="columns">
+      <div class="column">${picker("list", "todo", "Todo app list", "the todo app's default list")}</div>
+      <div class="column">${picker("assignee", "person", "Todo app assignee", "nobody")}</div>
+    </div>`;
   }
 
   // A push: whether it stays on the phone when the notification closes.

@@ -4,7 +4,7 @@
 
 ### Added
 
-- **Todo app.** A *Todo app* row in the settings of a category and of a notification (*Off* by default): *On* gives its notifications to a todo app as tasks, with the *List* and *Assignee* a task starts with. A notification follows its category key by key until it sets its own. *Settings › General › Todo app* has *Category as tag* (the category's name goes to the todo app as a tag). The todo app reads the tasks with the new action `get_tasks` and follows the event `notification_center_task_updated`; see the README.
+- **Todo app channel.** A new channel in the Channels of a category and of each step, *Todo app*: a notification becomes a task of a todo app when the channel sends it (ticked home mode, delay, audience, as a push), and stays one until it closes; a scheduled step is a task ahead of time. Its dialog has *Todo app list* and *Todo app assignee*, what a task starts with; a step follows its category key by key. *Settings › General › Todo app* has *Category as tag* (the category's name goes to the todo app as a tag). The todo app reads the tasks with the new action `get_tasks` and follows the event `notification_center_task_updated`; see the README.
 - **Action `undo`**, as Undo in the Notification details: a notification done or dismissed today comes back open and muted (no push, light, speaker or siren again), and a scheduled step done or dismissed before it was due goes back to the Schedule. It fails when there is nothing to undo, and takes `due` like `done` and `clear`, so another app (the todo app) can send Done at once and still take it back.
 
 ## 0.8.12

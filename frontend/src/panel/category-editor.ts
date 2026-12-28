@@ -42,7 +42,6 @@ import {
 import { confirmDialog } from "./confirm";
 import { LeaveGuard } from "./leave-guard";
 import { chimeField, colorField, highlightField } from "./color-field";
-import { todoRow } from "./todo-field";
 import { field, subpageTitle } from "./fields";
 import { BLOCK_INTROS, BLOCK_STYLES, block } from "./editor/block";
 import {
@@ -458,9 +457,6 @@ export class NcCategoryEditor extends LitElement {
           ? chimeField(this.config, draft.chime, undefined, (value) => this._change({ chime: value }))
           : nothing}
       </div>
-      ${todoRow(this.hass, draft.todo, (value) =>
-        this._change({ todo: { ...value, enabled: Boolean(value.enabled) } }),
-      )}
     </div>`;
   }
 
