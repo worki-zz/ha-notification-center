@@ -61,7 +61,7 @@ Python backend in `custom_components/notification_center/`, TypeScript (Lit) fro
   editors; Show when / Ignore audience fields (`nc-options.ts`).
 - `panel/notification-center-panel.ts`: the panel shell; `settings-page.ts`: Notifications
   list and settings tabs; `settings-*.ts`: General subpages (general, modes, people, lights,
-  sound, colors, todo); `category-editor.ts`; `audience-table.ts`, `channel-table.ts` (Audience and Channels tables), `channel-helpers.ts` (their counts, names and summaries), `table-styles.ts`;
+  sound, colors); `category-editor.ts`; `audience-table.ts`, `channel-table.ts` (Audience and Channels tables), `channel-helpers.ts` (their counts, names and summaries), `table-styles.ts`;
   `notification-menu.ts` (the ... menu of the list and the editor), `category-menu.ts` (the same for a category);
   `ha-elements.ts`, `fields.ts`, `confirm.ts`, `dialog-back.ts`, `leave-guard.ts` (Back with unsaved changes): shared UI helpers.
 - `panel/editor/`: notification editor (`notification-editor.ts`), its Entities block

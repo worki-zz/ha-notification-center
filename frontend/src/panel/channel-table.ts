@@ -492,10 +492,30 @@ export class NcChannelTable extends LitElement {
             own[name_] || !this._isStep ? undefined : `Default: ${name(inherited[name_], empty)}`,
         },
       );
-    return html`${this._sharingWarning(key)}<div class="columns">
-      <div class="column">${picker("list", "todo", "List", "the todo app's default list")}</div>
-      <div class="column">${picker("assignee", "person", "Assignee", "nobody")}</div>
-    </div>`;
+    const toggle = (name_: "starred" | "category_tag", label: string) => {
+      const value = own[name_] as boolean | undefined;
+      return inheritField(
+        this.hass,
+        [
+          { value: "on", label: "On" },
+          { value: "off", label: "Off" },
+        ],
+        value === undefined ? undefined : value ? "on" : "off",
+        inherited[name_] ? "On" : "Off",
+        label,
+        (picked) => this._set(key, { [name_]: picked === undefined ? undefined : picked === "on" }),
+      );
+    };
+    return html`<div class="columns">
+        <div class="column">
+          ${picker("list", "todo", "List", "the todo app's default list")} ${this._sharingWarning(key)}
+        </div>
+        <div class="column">${picker("assignee", "person", "Assignee", "nobody")}</div>
+      </div>
+      <div class="columns">
+        <div class="column">${toggle("starred", "Starred")}</div>
+        <div class="column">${toggle("category_tag", "Category as tag")}</div>
+      </div>`;
   }
 
   // The todo app tells who sees each list (``shared_with``: Home Assistant
