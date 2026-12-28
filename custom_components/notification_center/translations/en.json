@@ -209,6 +209,24 @@
           "description": "When it was done. Default: now."
         }
       }
+    },
+    "undo": {
+      "name": "Undo",
+      "description": "Undoes Done or Dismiss, as Undo in the Notification details: a notification done or dismissed today comes back open and muted (no push, light, speaker or siren again); a scheduled step done or dismissed before it was due goes back to the Schedule. Fails when there is nothing to undo.",
+      "fields": {
+        "step": {
+          "name": "Step",
+          "description": "The number of the step; 1 is the first."
+        },
+        "entity": {
+          "name": "Entity",
+          "description": "The entity of a notification started by Notification entities. Without it, every notification of the step."
+        },
+        "due": {
+          "name": "Due",
+          "description": "The day of the occurrence this call is for. With another occurrence open or next (already closed, or moved on), nothing changes and the action fails."
+        }
+      }
     }
   },
   "exceptions": {

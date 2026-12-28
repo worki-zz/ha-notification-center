@@ -1,5 +1,11 @@
 # Changelog
 
+## Unreleased
+
+### Added
+
+- **Action `undo`**, as Undo in the Notification details: a notification done or dismissed today comes back open and muted (no push, light, speaker or siren again), and a scheduled step done or dismissed before it was due goes back to the Schedule. It fails when there is nothing to undo, and takes `due` like `done` and `clear`, so another app (the todo app) can send Done at once and still take it back.
+
 ## 0.8.12
 
 ### Added

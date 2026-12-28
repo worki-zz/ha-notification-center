@@ -17,7 +17,7 @@ from homeassistant.helpers.service import async_extract_entity_ids
 from homeassistant.util import dt as dt_util
 import voluptuous as vol
 
-from .cards import Overrides
+from .cards import Overrides, parse_iso
 from .const import (
     CLOSED_DISMISSED,
     CLOSED_DONE,
@@ -27,10 +27,12 @@ from .const import (
     SERVICE_SET_LAST_DONE,
     SERVICE_SNOOZE,
     SERVICE_TRIGGER,
+    SERVICE_UNDO,
     SOURCE_ACTION,
 )
 from .engine import Engine, async_get_engine
 from .push import person_of_user
+from .scheduler import HISTORY_SCHEDULED
 
 _STEP = vol.All(vol.Coerce(int), vol.Range(min=1))
 
@@ -64,6 +66,9 @@ SNOOZE_SCHEMA = cv.make_entity_service_schema(
         vol.Exclusive("duration", "until"): cv.positive_time_period,
         vol.Exclusive("until", "until"): cv.datetime,
     }
+)
+UNDO_SCHEMA = cv.make_entity_service_schema(
+    {**_COMMON, vol.Optional("due"): vol.Any(cv.date, cv.datetime)}
 )
 SET_LAST_DONE_SCHEMA = cv.make_entity_service_schema(
     {
@@ -136,10 +141,14 @@ def _check(
         raise ServiceValidationError(
             translation_domain=DOMAIN, translation_key="not_open"
         )
-    if (value := call.data.get("due")) is None:
+    _require_day(call.data.get("due"), engine.step_occurrence(notification_id, step_id))
+
+
+def _require_day(value: date | None, occurrence: datetime | None) -> None:
+    """Fail when ``due`` is given and is not the day of the occurrence."""
+    if value is None:
         return
     due = _due_date(value)
-    occurrence = engine.step_occurrence(notification_id, step_id)
     if occurrence is None or dt_util.as_local(occurrence).date() != due:
         raise ServiceValidationError(
             translation_domain=DOMAIN,
@@ -220,6 +229,31 @@ def async_setup_services(hass: HomeAssistant) -> None:
                     duration=duration,
                 )
 
+    async def undo(call: ServiceCall) -> None:
+        # As Undo in the Notification details: a step closed early comes
+        # back to the Schedule; a notification done or dismissed today
+        # comes back open, muted. Anything else fails.
+        for engine, notification_id, step_id in await _targets(hass, call):
+            entity_id = call.data.get("entity")
+            due = call.data.get("due")
+            record = (
+                engine.early_record(notification_id, step_id)
+                if entity_id is None
+                else None
+            )
+            if record is not None:
+                _require_day(due, parse_iso(record.get("due")))
+                engine.undo_early(notification_id, step_id, call.context)
+                continue
+            if due is not None:
+                _require_day(
+                    due,
+                    engine.last_reached(notification_id, step_id, HISTORY_SCHEDULED)
+                    if engine.has_schedule(notification_id, step_id)
+                    else None,
+                )
+            engine.undo(notification_id, step_id, entity_id, call.context)
+
     async def set_last_done(call: ServiceCall) -> None:
         value = call.data.get("datetime")
         when = _when(value) if value is not None else dt_util.utcnow()
@@ -232,6 +266,7 @@ def async_setup_services(hass: HomeAssistant) -> None:
         (SERVICE_CLEAR, clear, CLOSE_SCHEMA),
         (SERVICE_SNOOZE, snooze, SNOOZE_SCHEMA),
         (SERVICE_SET_LAST_DONE, set_last_done, SET_LAST_DONE_SCHEMA),
+        (SERVICE_UNDO, undo, UNDO_SCHEMA),
     ]
     for name, handler, schema in handlers:
         hass.services.async_register(DOMAIN, name, handler, schema=schema)
