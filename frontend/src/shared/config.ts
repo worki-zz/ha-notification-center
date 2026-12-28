@@ -250,8 +250,6 @@ export interface GeneralSettings {
   read_the_message?: { tts_service?: string | null; language?: string | null };
   // The order of the chimes (ids); the others follow by name.
   chime_order?: string[];
-  // Todo app: the category's name goes to the todo app as a tag.
-  todo?: { category_tag?: boolean };
   [key: string]: unknown;
 }
 

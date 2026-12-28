@@ -40,7 +40,7 @@ async def switch_general_on(center: Center, **todo: Any) -> None:
 
 async def test_defaults_and_validation(center: Center) -> None:
     config = center.manager.config
-    assert config["general"]["todo"] == {"category_tag": False}
+    assert "todo" not in config["general"]
     assert "todo" not in config["categories"][0]["channels"]
     nid = await center.add("Bin", step())
     with pytest.raises(ConfigValidationError):
@@ -86,6 +86,7 @@ async def test_scheduled_and_open_tasks(hass: HomeAssistant, center: Center) -> 
     assert task["status"] == "upcoming"
     assert task["due"] is not None
     assert task["message"] == "Take out the bin"
+    assert task["info"] is None
     assert task["title"] == "Bin"
     assert task["sensor"] == "sensor.nc_bin"
     assert task["step"] == 1
@@ -122,14 +123,16 @@ async def test_scheduled_and_open_tasks(hass: HomeAssistant, center: Center) -> 
     assert door["closed_at"] is not None
 
 
-async def test_category_tag(hass: HomeAssistant, center: Center) -> None:
+async def test_category_tag_and_starred(hass: HomeAssistant, center: Center) -> None:
     await switch_general_on(center)
     await center.add("Bin", step(activation=DAILY))
-    general = dict(center.manager.config["general"])
-    general["todo"] = {"category_tag": True}
-    await center.manager.async_update_general(general)
-    await hass.async_block_till_done()
-    assert (await get_tasks(hass))[0]["category"]["tag"] == "General"
+    task = (await get_tasks(hass))[0]
+    assert "tag" not in task["category"]
+    assert task["starred"] is False
+    await switch_general_on(center, category_tag=True, starred=True)
+    task = (await get_tasks(hass))[0]
+    assert task["category"]["tag"] == "General"
+    assert task["starred"] is True
 
 
 async def test_task_updated_event(hass: HomeAssistant, center: Center) -> None:

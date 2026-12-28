@@ -102,16 +102,15 @@ def _buttons(
 def tasks(engine: Engine) -> list[dict[str, Any]]:
     """Return every task of the notifications switched on for the todo app."""
     config = engine.config
-    tag = bool(config["general"].get("todo", {}).get("category_tag"))
     items: list[dict[str, Any]] = []
     for notification in config["notifications"]:
         if notification.get("enabled", True):
-            items.extend(_notification_tasks(engine, notification, tag))
+            items.extend(_notification_tasks(engine, notification))
     return items
 
 
 def _notification_tasks(
-    engine: Engine, notification: dict[str, Any], tag: bool
+    engine: Engine, notification: dict[str, Any]
 ) -> list[dict[str, Any]]:
     category = engine.category_of(notification)
     nid = notification["id"]
@@ -137,7 +136,6 @@ def _notification_tasks(
             "name": cat.get("name"),
             "icon": cat.get("icon"),
             "color": _hex(cat.get("color"), colors),
-            **({"tag": cat.get("name")} if tag else {}),
         },
     }
 
@@ -150,6 +148,12 @@ def _notification_tasks(
             "schedule": (step.get("activation") or {}).get("schedule"),
             "list": settings.get("list"),
             "assignee": settings.get("assignee"),
+            "starred": bool(settings.get("starred")),
+            # The category's name as a tag, when the step's channel says so.
+            "category": {
+                **base["category"],
+                **({"tag": cat.get("name")} if settings.get("category_tag") else {}),
+            },
             "last_done": to_iso(engine.last_reached(nid, step_id, CLOSED_DONE)),
             "buttons": _buttons(category, step, weekend),
             "details_path": details_path(nid, step_id, entity_id),
@@ -176,19 +180,16 @@ def _notification_tasks(
         if step_id in open_steps or step_id not in steps:
             continue
         step = steps[step_id][1]
-        message, _ = render_text(
-            engine.hass,
-            step["message"],
-            {"entity": None, "trigger": {}, "data": {}},
-            None,
-        )
+        variables = {"entity": None, "trigger": {}, "data": {}}
+        message, _ = render_text(engine.hass, step["message"], variables, None)
+        info, _ = render_text(engine.hass, step.get("info"), variables, None)
         items.append(
             {
                 "key": task_key(nid, step_id, None, due),
                 **base,
                 **step_fields(step_id, None),
                 "message": message,
-                "info": step.get("info"),
+                "info": info or None,
                 "data": None,
                 "status": STATE_UPCOMING if due < end_of_today else STATE_SCHEDULED,
                 "due": to_iso(due),

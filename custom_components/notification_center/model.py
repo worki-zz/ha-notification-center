@@ -295,14 +295,6 @@ GENERAL_SCHEMA = vol.Schema(
         # The order of the chimes (built-in and own) in the lists; the ones
         # not in it follow by name.
         vol.Optional("chime_order", default=list): vol.All(cv.ensure_list, [cv.string]),
-        # Todo app: how the notifications switched on for it are given to the
-        # todo app (``get_tasks`` and the task updated event).
-        vol.Optional("todo", default=dict): vol.Schema(
-            {
-                # The category's name goes to the todo app as a tag.
-                vol.Optional("category_tag", default=False): cv.boolean,
-            }
-        ),
         vol.Optional("read_the_message", default=dict): vol.Schema(
             {
                 vol.Optional("tts_service"): _optional(cv.entity_id),
@@ -496,6 +488,10 @@ _CHANNEL_EXTRA: dict[str, dict[Any, Any]] = {
         # app's default list, nobody); the todo app may change both per task.
         vol.Optional("list"): _optional(cv.entity_domain("todo")),
         vol.Optional("assignee"): _optional(cv.entity_domain("person")),
+        # The task is starred (important) in the todo app.
+        vol.Optional("starred"): cv.boolean,
+        # The category's name goes to the todo app as a tag.
+        vol.Optional("category_tag"): cv.boolean,
     },
     CHANNEL_PUSH: {
         vol.Optional("priority"): vol.In(PUSH_PRIORITIES),
