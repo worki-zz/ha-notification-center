@@ -65,7 +65,7 @@ export function todoRow(
             hass,
             { entity: { filter: { domain: "todo" } } },
             own.list ?? "",
-            "List",
+            "Todo app list",
             (picked) => set({ list: (picked as string) || null }),
             { helper: own.list ? undefined : defaultText(inherited?.list, "the todo app's default list") },
           )}
@@ -73,7 +73,7 @@ export function todoRow(
             hass,
             { entity: { filter: { domain: "person" } } },
             own.assignee ?? "",
-            "Assignee",
+            "Todo app assignee",
             (picked) => set({ assignee: (picked as string) || null }),
             { helper: own.assignee ? undefined : defaultText(inherited?.assignee, "nobody") },
           )}
