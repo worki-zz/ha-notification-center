@@ -1,6 +1,6 @@
 // A page of the General settings on its own, with Home Assistant's subpage
 // header and what it does at the top: Home modes, People, Light, Sound, Chimes,
-// Colors.
+// Colors, Todo app.
 
 import { LitElement, css, html, nothing, type PropertyValues } from "lit";
 import { customElement, property } from "lit/decorators.js";
@@ -14,6 +14,7 @@ import "./settings-modes";
 import "./settings-lights";
 import "./settings-people";
 import "./settings-sound";
+import "./settings-todo";
 
 const PAGES: Record<string, { title: string; intro: string[] }> = {
   modes: {
@@ -46,6 +47,12 @@ const PAGES: Record<string, { title: string; intro: string[] }> = {
     title: "Colors",
     intro: [
       "The colors of the categories and notifications. The system colors, and your custom ones.",
+    ],
+  },
+  todo: {
+    title: "Todo app",
+    intro: [
+      "A notification switched on for the todo app, in its category or on its own (the Todo app row), shows there as tasks. The todo app reads them and closes, snoozes or undoes them with the actions of Notification Center.",
     ],
   },
 };
@@ -109,6 +116,8 @@ export class NcGeneralPage extends LitElement {
                     ></nc-settings-sound>`
             : this.page === "colors"
               ? html`<nc-settings-colors .hass=${this.hass} .config=${this.config}></nc-settings-colors>`
+              : this.page === "todo"
+                ? html`<nc-settings-todo .hass=${this.hass} .config=${this.config}></nc-settings-todo>`
                   : nothing}
       </div>
     </hass-subpage>`;

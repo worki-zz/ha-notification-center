@@ -19,6 +19,7 @@ from .engine import Engine
 from .frontend_setup import async_register_frontend, async_unregister_frontend
 from .services import async_setup_services
 from .store import ConfigManager
+from .todo import TodoFeed
 
 _WEBSOCKET_REGISTERED = f"{DOMAIN}_websocket_registered"
 
@@ -33,6 +34,7 @@ class RuntimeData:
     manager: ConfigManager
     engine: Engine
     devices: DeviceManager
+    todo: TodoFeed
 
 
 type NotificationCenterConfigEntry = ConfigEntry[RuntimeData]
@@ -56,15 +58,22 @@ async def async_setup_entry(
     engine = Engine(hass, manager)
     await engine.async_load()
     devices = DeviceManager(engine)
+    todo = TodoFeed(hass, engine)
     try:
         await devices.async_start()
         engine.devices = devices
+        todo.async_start()
         entry.runtime_data = RuntimeData(
-            version=version, manager=manager, engine=engine, devices=devices
+            version=version,
+            manager=manager,
+            engine=engine,
+            devices=devices,
+            todo=todo,
         )
         await _async_finish_setup(hass, entry, version)
     except Exception:
         # Nothing may keep running when the setup fails.
+        todo.async_stop()
         await devices.async_stop()
         await engine.async_unload()
         manager.async_unload()
@@ -93,6 +102,7 @@ async def async_unload_entry(
     if not await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
         return False
     async_unregister_frontend(hass, entry.runtime_data.version)
+    entry.runtime_data.todo.async_stop()
     await entry.runtime_data.devices.async_stop()
     await entry.runtime_data.engine.async_unload()
     entry.runtime_data.manager.async_unload()

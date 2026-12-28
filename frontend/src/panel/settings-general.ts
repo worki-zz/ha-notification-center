@@ -1,12 +1,12 @@
 // The General tab of the settings: a list of pages like Home Assistant's
-// System settings (Home modes, People, Light, Sound; Colors, Snooze and Import and export in a second
+// System settings (Home modes, People, Light, Sound, Todo app; Colors, Snooze and Import and export in a second
 // block),
 // and the version. Each page opens on its own (nc-general-page).
 
 import { LitElement, css, html, nothing } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
-import { DOMAIN, type NotificationCenterConfig } from "../shared/config";
+import { DOMAIN, type NotificationCenterConfig, effectiveTodo } from "../shared/config";
 import { errorText, navigate } from "../shared/live";
 import type { HomeAssistant } from "../shared/types";
 import { VERSION } from "../shared/version";
@@ -30,6 +30,15 @@ function soundSummary(config: NotificationCenterConfig): string {
   ] as const;
   const shown = parts.filter(([amount]) => amount > 0).map(([amount, one, more]) => count(amount, one, more));
   return shown.length ? shown.join(", ") : "No speakers or sirens";
+}
+
+/** How many notifications show in the todo app. */
+function todoSummary(config: NotificationCenterConfig): string {
+  const categories = new Map(config.categories.map((category) => [category.id, category]));
+  const on = config.notifications.filter(
+    (item) => item.enabled && effectiveTodo(item.todo, categories.get(item.category)?.todo).enabled,
+  ).length;
+  return on ? count(on, "notification", "notifications") : "Off";
 }
 
 // The colours of Home Assistant's System settings icons.
@@ -94,6 +103,13 @@ export class NcSettingsGeneral extends LitElement {
         description: soundSummary(config),
         icon: "mdi:volume-high",
         color: "#7E57C2",
+      },
+      {
+        key: "todo",
+        name: "Todo app",
+        description: todoSummary(config),
+        icon: "mdi:checkbox-marked-outline",
+        color: "#039BE5",
       },
     ];
     const data: GeneralPage[] = [

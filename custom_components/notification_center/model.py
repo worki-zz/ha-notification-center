@@ -293,6 +293,14 @@ GENERAL_SCHEMA = vol.Schema(
         # The order of the chimes (built-in and own) in the lists; the ones
         # not in it follow by name.
         vol.Optional("chime_order", default=list): vol.All(cv.ensure_list, [cv.string]),
+        # Todo app: how the notifications switched on for it are given to the
+        # todo app (``get_tasks`` and the task updated event).
+        vol.Optional("todo", default=dict): vol.Schema(
+            {
+                # The category's name goes to the todo app as a tag.
+                vol.Optional("category_tag", default=False): cv.boolean,
+            }
+        ),
         vol.Optional("read_the_message", default=dict): vol.Schema(
             {
                 vol.Optional("tts_service"): _optional(cv.entity_id),
@@ -555,6 +563,47 @@ def _audience(value: Any) -> dict[str, dict[str, bool]]:
 
 
 # ---------------------------------------------------------------------------
+# Todo app
+
+# A category's Todo app row: whether its notifications show in the todo app as
+# tasks, and the list and assignee a task starts with (empty: the todo app's
+# default list, nobody). The todo app may change both per occurrence.
+CATEGORY_TODO_SCHEMA = vol.Schema(
+    {
+        vol.Optional("enabled", default=False): cv.boolean,
+        vol.Optional("list"): _optional(cv.entity_domain("todo")),
+        vol.Optional("assignee"): _optional(cv.entity_domain("person")),
+    }
+)
+# A notification's: each key left out (or None) is the category's.
+NOTIFICATION_TODO_SCHEMA = vol.Schema(
+    {
+        vol.Optional("enabled"): _optional(cv.boolean),
+        vol.Optional("list"): _optional(cv.entity_domain("todo")),
+        vol.Optional("assignee"): _optional(cv.entity_domain("person")),
+    }
+)
+TODO_KEYS: Final = ("enabled", "list", "assignee")
+
+
+def todo_settings(
+    notification: Mapping[str, Any] | None, category: Mapping[str, Any] | None
+) -> dict[str, Any]:
+    """Return a notification's Todo app settings with what it inherits.
+
+    Key by key, the notification's own value wins over its category's.
+    """
+    own = (notification or {}).get("todo") or {}
+    base = (category or {}).get("todo") or {}
+    result: dict[str, Any] = {}
+    for key in TODO_KEYS:
+        value = own.get(key)
+        result[key] = value if value is not None else base.get(key)
+    result["enabled"] = bool(result["enabled"])
+    return result
+
+
+# ---------------------------------------------------------------------------
 # Categories
 
 
@@ -574,6 +623,7 @@ CATEGORY_SCHEMA = _with_id(
         vol.Optional("highlight", default="none"): _highlight,
         # What the speakers play.
         vol.Optional("chime"): _optional(_id),
+        vol.Optional("todo", default=dict): CATEGORY_TODO_SCHEMA,
         vol.Optional("buttons", default=list): _category_buttons_late,
         vol.Optional("audience", default=dict): _audience,
         vol.Optional("channels", default=dict): _channels,
@@ -1261,6 +1311,7 @@ NOTIFICATION_SCHEMA = _with_id(
         vol.Optional("color"): _optional(cv.string),
         vol.Optional("highlight"): _optional(_highlight),
         vol.Optional("chime"): _optional(_id),
+        vol.Optional("todo"): _optional(NOTIFICATION_TODO_SCHEMA),
         vol.Optional("entities", default=list): vol.All(
             cv.ensure_list, [ENTITY_SCHEMA]
         ),

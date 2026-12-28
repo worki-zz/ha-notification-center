@@ -79,12 +79,37 @@ export interface Category {
   highlight?: CardHighlight;
   // What the speakers play.
   chime?: string | null;
+  // Todo app: whether its notifications show in the todo app as tasks.
+  todo?: TodoSettings;
   // The built-in buttons (always there) and the category's custom ones.
   buttons: CategoryButton[];
   // The states each person gets the category's notifications in; a person
   // left out gets what the listed ones have in common.
   audience?: Record<string, AudienceEntry>;
   channels: Record<string, ChannelSettings>;
+}
+
+/**
+ * The Todo app row of a category or a notification: shown in the todo app as
+ * tasks, and the list (todo entity) and assignee (person) a task starts with.
+ */
+export interface TodoSettings {
+  enabled: boolean | null;
+  list?: string | null;
+  assignee?: string | null;
+}
+
+/** A notification's Todo app settings with what it inherits from its category. */
+export function effectiveTodo(
+  own: Partial<TodoSettings> | null | undefined,
+  category: TodoSettings | null | undefined,
+): { enabled: boolean; list: string | null; assignee: string | null } {
+  const pick = (key: keyof TodoSettings) => own?.[key] ?? category?.[key] ?? null;
+  return {
+    enabled: Boolean(pick("enabled")),
+    list: (pick("list") as string | null) ?? null,
+    assignee: (pick("assignee") as string | null) ?? null,
+  };
 }
 
 /** The categories by name (A to Z), the order they show in everywhere. */
@@ -221,6 +246,8 @@ export interface Notification {
   color?: string | null;
   highlight?: CardHighlight | null;
   chime?: string | null;
+  // Left out (or null), key by key: the category's.
+  todo?: Partial<TodoSettings> | null;
   steps: Step[];
 }
 
@@ -248,6 +275,8 @@ export interface GeneralSettings {
   read_the_message?: { tts_service?: string | null; language?: string | null };
   // The order of the chimes (ids); the others follow by name.
   chime_order?: string[];
+  // Todo app: the category's name goes to the todo app as a tag.
+  todo?: { category_tag?: boolean };
   [key: string]: unknown;
 }
 

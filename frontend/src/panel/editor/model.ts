@@ -11,6 +11,7 @@ import type {
   Duration,
   NotificationState,
   StatusActions,
+  TodoSettings,
 } from "../../shared/config";
 import { BUILTIN_ORDER, categoryButtons, effectiveButtons } from "../../shared/live";
 import type { HomeAssistant } from "../../shared/types";
@@ -130,6 +131,7 @@ export interface EditorNotification {
   color?: string | null;
   highlight?: CardHighlight | null;
   chime?: string | null;
+  todo?: Partial<TodoSettings> | null;
   entities: EntityItem[];
   entity_groups: EntityGroup[];
   steps: EditorStep[];
@@ -542,6 +544,14 @@ export function toSaved(draft: EditorNotification): EditorNotification {
   for (const key of ["icon", "color", "chime"] as const) {
     if (saved[key] === undefined || saved[key] === null || saved[key] === "") delete saved[key];
   }
+  // Todo app: only the keys of its own; the others are the category's.
+  if (saved.todo) {
+    const todo = Object.fromEntries(
+      Object.entries(saved.todo).filter(([, value]) => value !== undefined && value !== null && value !== ""),
+    );
+    if (Object.keys(todo).length) saved.todo = todo;
+    else delete saved.todo;
+  } else delete saved.todo;
   return saved;
 }
 
