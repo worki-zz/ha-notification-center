@@ -180,7 +180,7 @@ def _notification_tasks(
         if step_id in open_steps or step_id not in steps:
             continue
         step = steps[step_id][1]
-        variables = {"entity": None, "trigger": {}, "data": {}}
+        variables: dict[str, Any] = {"entity": None, "trigger": {}, "data": {}}
         message, _ = render_text(engine.hass, step["message"], variables, None)
         info, _ = render_text(engine.hass, step.get("info"), variables, None)
         items.append(
