@@ -209,6 +209,24 @@
           "description": "Mikor lett kész. Alapértelmezés: most."
         }
       }
+    },
+    "undo": {
+      "name": "Visszavonás",
+      "description": "Visszavonja a Kész vagy Elvetés műveletet, mint a Notification details Visszavonás gombja: a ma lezárt értesítés újra nyitott lesz, némítva (nem szól újra push, lámpa, hangszóró vagy sziréna); az esedékesség előtt lezárt ütemezett lépés visszakerül a Schedule-ba. Hibát ad, ha nincs mit visszavonni.",
+      "fields": {
+        "step": {
+          "name": "Lépés",
+          "description": "A lépés száma; az 1. az első."
+        },
+        "entity": {
+          "name": "Entitás",
+          "description": "Egy Notification entities által indított értesítés entitása. Nélküle a lépés minden értesítése."
+        },
+        "due": {
+          "name": "Esedékesség",
+          "description": "Annak az alkalomnak a napja, amelyre a hívás vonatkozik. Ha más alkalom van nyitva vagy következik (már lezárult, vagy továbblépett), nem változik semmi, és az action hibát ad."
+        }
+      }
     }
   },
   "exceptions": {

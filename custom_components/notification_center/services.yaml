@@ -86,3 +86,13 @@ set_last_done:
     datetime:
       selector:
         datetime:
+
+undo:
+  target:
+    entity:
+      integration: notification_center
+      domain: sensor
+  fields:
+    step: *step
+    entity: *entity
+    due: *due

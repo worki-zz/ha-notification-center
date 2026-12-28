@@ -1294,3 +1294,44 @@ async def test_snooze_action_before_due(
     assert center.state(sensor) != "active"
     await _move(hass, freezer, "2026-11-21 10:00")
     assert center.state(sensor) == "active"
+
+
+async def test_undo_action(
+    hass: HomeAssistant,
+    config_entry: MockConfigEntry,
+    freezer: FrozenDateTimeFactory,
+    budapest: None,
+) -> None:
+    """The undo action takes back an early Done and a Done of today, once."""
+    center = await load(hass, config_entry)
+    await center.add("Mixed waste", _scheduled(WEEKLY_WASTE))
+    sensor = "sensor.nc_mixed_waste"
+
+    # Done early, then undone: the occurrence is back on the Schedule.
+    await center.call("done", sensor, due="2026-11-18")
+    assert _fmt(center.attrs(sensor)["next_due"]) == "2026-11-25 Wed 19:00"
+    with pytest.raises(ServiceValidationError):
+        await center.call("undo", sensor, due="2026-11-25")
+    await center.call("undo", sensor, due="2026-11-18")
+    assert _fmt(center.attrs(sensor)["next_due"]) == "2026-11-18 Wed 19:00"
+    assert center.attrs(sensor)["last_done"] is None
+    with pytest.raises(ServiceValidationError):
+        await center.call("undo", sensor)
+
+    # Done while open, then undone the same day: open again.
+    await _move(hass, freezer, "2026-11-18 19:00")
+    await center.call("done", sensor, due="2026-11-18")
+    assert center.state(sensor) == "done"
+    with pytest.raises(ServiceValidationError):
+        await center.call("undo", sensor, due="2026-11-25")
+    await center.call("undo", sensor, due="2026-11-18")
+    assert center.state(sensor) == "active"
+    # Open: nothing to undo.
+    with pytest.raises(ServiceValidationError):
+        await center.call("undo", sensor)
+
+    # The next day it can no longer be undone.
+    await center.call("done", sensor)
+    await _move(hass, freezer, "2026-11-19 08:00")
+    with pytest.raises(ServiceValidationError):
+        await center.call("undo", sensor)
