@@ -27,6 +27,7 @@ async def get_tasks(hass: HomeAssistant) -> list[dict[str, Any]]:
         DOMAIN, "get_tasks", {}, blocking=True, return_response=True
     )
     assert response is not None
+    assert response["source"]["icon"] == "mdi:message-bulleted"  # type: ignore[index,call-overload]
     tasks: list[dict[str, Any]] = response["tasks"]  # type: ignore[assignment]
     return tasks
 
@@ -104,6 +105,9 @@ async def test_scheduled_and_open_tasks(hass: HomeAssistant, center: Center) -> 
     assert task["list"] == "todo.home"
     assert task["assignee"] is None
     assert task["category"]["name"] == "General"
+    # Colours as #rrggbb (General is blue), icons as mdi names.
+    assert task["color"] == task["category"]["color"] == "#2196f3"
+    assert task["icon"] == "mdi:bell"
     assert "tag" not in task["category"]
     # The buttons switched on in the category: only Done by default.
     assert task["buttons"] == {"done": True, "dismiss": False, "snooze": []}

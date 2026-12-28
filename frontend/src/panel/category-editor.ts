@@ -366,7 +366,7 @@ export class NcCategoryEditor extends LitElement {
         "Channels",
         channelCount(channelsOf(this.hass, this.config), draft.channels, undefined),
         () =>
-          html`<nc-channel-table
+          html`<div class="block"><nc-channel-table
             .hass=${this.hass}
             .narrow=${this.narrow}
             .modes=${this.config?.modes ?? []}
@@ -380,7 +380,10 @@ export class NcCategoryEditor extends LitElement {
               ev.stopPropagation();
               this._change({ channels: ev.detail.value });
             }}
-          ></nc-channel-table>`,
+          ></nc-channel-table>
+          ${todoRow(this.hass, draft.todo, (value) =>
+            this._change({ todo: { ...value, enabled: Boolean(value.enabled) } }),
+          )}</div>`,
       )}
       ${this._panel(
         "audience",
@@ -458,9 +461,6 @@ export class NcCategoryEditor extends LitElement {
           ? chimeField(this.config, draft.chime, undefined, (value) => this._change({ chime: value }))
           : nothing}
       </div>
-      ${todoRow(this.hass, draft.todo, (value) =>
-        this._change({ todo: { ...value, enabled: Boolean(value.enabled) } }),
-      )}
     </div>`;
   }
 

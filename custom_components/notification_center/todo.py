@@ -18,9 +18,16 @@ from homeassistant.core import CALLBACK_TYPE, HomeAssistant, callback
 from homeassistant.util import dt as dt_util
 
 from .cards import Card, to_iso
-from .const import CLOSED_DONE, PANEL_URL_PATH, STATE_SCHEDULED, STATE_UPCOMING
+from .const import (
+    CLOSED_DONE,
+    PANEL_ICON,
+    PANEL_URL_PATH,
+    STATE_SCHEDULED,
+    STATE_UPCOMING,
+)
 from .device_colors import color_of
 from .model import effective_buttons, snooze_options, todo_settings
+from .push import color_hex
 from .render import render_text
 
 if TYPE_CHECKING:
@@ -29,6 +36,19 @@ if TYPE_CHECKING:
 EVENT_TASK_UPDATED: Final = "notification_center_task_updated"
 
 _PANEL: Final = f"/{PANEL_URL_PATH}"
+
+# How Notification Center itself looks in the todo app: its sidebar icon and
+# the colour of its brand icon (Home Assistant's deep purple).
+SOURCE: Final = {
+    "name": "Notification Center",
+    "icon": PANEL_ICON,
+    "color": "#673ab7",
+}
+
+
+def _hex(color: str | None, colors: list[dict[str, Any]]) -> str | None:
+    """Return a colour (a system colour's name or an own colour's id) as #rrggbb."""
+    return color_hex(color, colors).lower() if color else None
 
 
 def task_key(
@@ -99,17 +119,18 @@ def _notification_tasks(
         for number, step in enumerate(notification["steps"], start=1)
     }
     cat = category or {}
+    colors = engine.config["colors"]
     base = {
         "notification_id": nid,
         "sensor": engine.entity_id_of(nid),
         "title": notification["name"],
-        "icon": notification.get("icon") or cat.get("icon"),
-        "color": color_of(notification, category),
+        "icon": notification.get("icon") or cat.get("icon") or None,
+        "color": _hex(color_of(notification, category), colors),
         "category": {
             "id": cat.get("id"),
             "name": cat.get("name"),
             "icon": cat.get("icon"),
-            "color": cat.get("color"),
+            "color": _hex(cat.get("color"), colors),
             **({"tag": cat.get("name")} if tag else {}),
         },
         "list": settings["list"],
