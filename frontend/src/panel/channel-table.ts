@@ -3,7 +3,7 @@
 import { LitElement, css, html, nothing, unsafeCSS } from "lit";
 import { customElement, property, state } from "lit/decorators.js";
 
-import { PUSH_PRIORITIES, PUSH_PRIORITY_DEFAULT, type PushPriority, type ChannelSettings, type Duration, type Mode, type NotificationCenterConfig } from "../shared/config";
+import { PUSH_PRIORITIES, PUSH_PRIORITY_DEFAULT, type PushPriority, type AudienceEntry, type ChannelSettings, type Duration, type Mode, type NotificationCenterConfig } from "../shared/config";
 import { errorText } from "../shared/live";
 import type { HomeAssistant } from "../shared/types";
 import { type ChannelInfo, channelIcon, entityName, testButton, testChannel } from "./devices";
@@ -12,7 +12,7 @@ import { field, inheritField, restoreButton } from "./fields";
 import { STATUS_STYLES, renderStatus } from "./status";
 
 import { CHANNEL_PAGE_STYLES, TABLE_STYLES } from "./table-styles";
-import { type LiveTone, PUSH_PRIORITY_INFO, channelSummary, durationText, effectiveChannel, hasDelay, liveBadge, modeColumns, whenText } from "./channel-helpers";
+import { type LiveTone, PUSH_PRIORITY_INFO, channelSummary, durationText, effectiveAudience, effectiveChannel, haPeople, hasDelay, liveBadge, modeColumns, whenText } from "./channel-helpers";
 
 type Repeat = { type: string; every?: Duration; times?: number };
 
@@ -488,17 +488,59 @@ export class NcChannelTable extends LitElement {
         label,
         (value) => this._set(key, { [name_]: (value as string) || undefined }),
         {
-          helper: own[name_]
-            ? undefined
-            : this._isStep
-              ? `Default: ${name(inherited[name_], empty)}`
-              : `Empty: ${empty}`,
+          helper:
+            own[name_] || !this._isStep ? undefined : `Default: ${name(inherited[name_], empty)}`,
         },
       );
-    return html`<div class="columns">
-      <div class="column">${picker("list", "todo", "Todo app list", "the todo app's default list")}</div>
-      <div class="column">${picker("assignee", "person", "Todo app assignee", "nobody")}</div>
+    return html`${this._sharingWarning(key)}<div class="columns">
+      <div class="column">${picker("list", "todo", "List", "the todo app's default list")}</div>
+      <div class="column">${picker("assignee", "person", "Assignee", "nobody")}</div>
     </div>`;
+  }
+
+  // The todo app tells who sees each list (``shared_with``: Home Assistant
+  // user ids; ``shared_with_unmapped``: people without a user). Someone who
+  // sees the list but is not in the audience gets a warning; it does not
+  // block anything. No warning when the todo app does not tell.
+  private _sharingWarning(key: string) {
+    const list = this._effective(key).list;
+    if (typeof list !== "string" || !list || !this.hass) return nothing;
+    const attributes = this.hass.states[list]?.attributes as
+      | { shared_with?: unknown; shared_with_unmapped?: unknown }
+      | undefined;
+    const users = Array.isArray(attributes?.shared_with) ? (attributes.shared_with as unknown[]) : undefined;
+    const unmapped = Number(attributes?.shared_with_unmapped) || 0;
+    if (!users && !unmapped) return nothing;
+    const people = haPeople(this.hass);
+    const context = this.testContext as {
+      category?: { audience?: Record<string, AudienceEntry> };
+      step?: { audience?: Record<string, AudienceEntry> };
+    };
+    const audience = this._isStep
+      ? effectiveAudience(context.category?.audience, context.step?.audience, people.map((person) => person.id))
+      : effectiveAudience(context.category?.audience, undefined, people.map((person) => person.id));
+    const outside: string[] = [];
+    let others = 0;
+    for (const user of users ?? []) {
+      const person = people.find(
+        (item) => (this.hass!.states[item.id]?.attributes as { user_id?: string } | undefined)?.user_id === user,
+      );
+      if (!person) others += 1;
+      else if (!Object.values(audience[person.id] ?? {}).some(Boolean)) outside.push(person.name);
+    }
+    const parts: string[] = [];
+    if (outside.length) {
+      parts.push(
+        `${outside.join(", ")} ${outside.length === 1 ? "is" : "are"} not in the audience but ${outside.length === 1 ? "sees" : "see"} these tasks through the list.`,
+      );
+    }
+    if (others) {
+      parts.push(`${others} other Home Assistant ${others === 1 ? "user also sees" : "users also see"} them.`);
+    }
+    if (unmapped) {
+      parts.push(`${unmapped} ${unmapped === 1 ? "person" : "people"} without a Home Assistant user also ${unmapped === 1 ? "sees" : "see"} them.`);
+    }
+    return parts.length ? html`<ha-alert alert-type="warning">${parts.join(" ")}</ha-alert>` : nothing;
   }
 
   // A push: whether it stays on the phone when the notification closes.
